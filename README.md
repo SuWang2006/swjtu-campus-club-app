@@ -1,6 +1,6 @@
 # SWJTU Campus Club Activities
 
-`swjtu.club` is a bilingual (Chinese / English) website where campus clubs post announcements, organize events, and manage sign-ups. Club officers submit activities for review; once a teacher approves an activity, students can find it on the activities page and register for it. The site is built with Kotlin, Ktor 3, Exposed, and H2, and it can also be installed on a phone as a Progressive Web App.
+`swjtu.club` is a bilingual (Chinese / English) website where campus clubs post announcements, organize events, and manage sign-ups. Posters submit activities for review; once an approver approves an activity, participants can find it on the activities page and register for it. The site is built with Kotlin, Ktor 3, Exposed, and H2, and it can also be installed on a phone as a Progressive Web App.
 
 ## Run the website locally
 
@@ -26,16 +26,16 @@ Choose the role you need on the sign-in page. All four demo accounts use the pas
 
 | Role | Name | Account ID |
 | --- | --- | --- |
-| Student | Ni Kaiyuan | `2024116952` |
-| Teacher | Gao Xisu | `T-00891` |
-| Club officer | ACM Association | `ACM-001` |
+| Participant | Ni Kaiyuan | `2024116952` |
+| Approver | Gao Xisu | `T-00891` |
+| Poster | ACM Association | `ACM-001` |
 | Administrator | Administrator | `A-DEMO` |
 
 ## Roles and permissions
 
-- **Students** can browse activities and the campus map, register for an activity or join its waitlist, cancel a registration, view their electronic passes, and export events to a calendar. They can also follow clubs and apply to clubs that are recruiting.
-- **Teachers** can see activities waiting for review and activities already reviewed, then approve a submission or return it with feedback. New review requests also appear in Notifications. Teachers can follow and unfollow clubs as well.
-- **Club officers** see their own club's public activities on the activities page. In Activity Management they can create activities, edit them, and submit them for review. Announcements are posted under the club linked to the account. Editing a published activity sends it back for review and keeps the existing registrations.
+- **Participants** can browse activities and the campus map, register for an activity or join its waitlist, cancel a registration, view their electronic passes, and export events to a calendar. They can also follow clubs and apply to clubs that are recruiting.
+- **Approvers** can see activities waiting for review and activities already reviewed, then approve a submission or return it with feedback. New review requests also appear in Notifications. Approvers can follow and unfollow clubs as well.
+- **Posters** see their own club's public activities on the activities page. In Activity Management they can create activities, edit them, and submit them for review. Announcements are posted under the club linked to the account. Editing a published activity sends it back for review and keeps the existing registrations.
 - **Administrators** can browse public activities. The Admin Overview shows club and activity counts plus recent audit records. On a club's detail page an administrator can follow or unfollow the club.
 
 Click the arrow on a notification to mark it as read and open the related page. On desktop, activity details, club details, and activity management open in dialogs.
@@ -52,7 +52,7 @@ The EN / CN switch uses built-in interface translations. Approved activities are
 ./kotlin test
 ```
 
-The tests cover sign-in and permissions, teacher review, activity publishing, club announcements, notification read status, registration, and waitlists. One test simulates 200 students registering for 50 places at the same time. GitHub Actions runs the same command.
+The tests cover sign-in and permissions, approver review, activity publishing, club announcements, notification read status, registration, and waitlists. One test simulates 200 participants registering for 50 places at the same time. GitHub Actions runs the same command.
 
 ## Project folders
 
