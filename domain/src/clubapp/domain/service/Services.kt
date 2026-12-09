@@ -238,7 +238,8 @@ class ActivityService(
     private val notiRepo: NotificationRepository,
     private val auditRepo: AuditRepository,
     private val registrationService: RegistrationService,
-    private val clock: Clock
+    private val clock: Clock,
+    private val contentTranslator: ContentTranslator = ContentTranslator.Disabled
 ) {
 
     data class CreateCommand(
@@ -358,14 +359,18 @@ class ActivityService(
             val validation = ActivityLifecycle.validateForSubmission(title, location, intro, requirements,
                 capacity, deadline, start, end, clock.instant())
             if (validation != null) return@inTransaction MutationOutcome.ValidationFailed(validation.first, validation.second)
-            if (capacity > 5000) return@inTransaction MutationOutcome.ValidationFailed("Capacity must be at most 5000", "容量最多为 5000 人")
-            val details = if (lang == "zh") {
-                act.copy(titleZh = title, locationZh = location, requirementTextZh = requirements, introZh = intro)
-            } else {
-                act.copy(titleEn = title, locationEn = location, requirementTextEn = requirements, introEn = intro)
-            }
-            activityRepo.update(details.copy(startTime = start, endTime = end,
-                registrationDeadline = deadline, capacity = capacity))
+
+            fun edited(value: String, en: String, zh: String): BilingualText =
+                if (value == if (lang == "zh") zh else en) BilingualText(en, zh) else BilingualText(value, value)
+
+            val newTitle = edited(title, act.titleEn, act.titleZh)
+            val newLocation = edited(location, act.locationEn, act.locationZh)
+            val newRequirements = edited(requirements, act.requirementTextEn, act.requirementTextZh)
+            val newIntro = edited(intro, act.introEn, act.introZh)
+            activityRepo.update(act.copy(titleEn = newTitle.en, titleZh = newTitle.zh,
+                locationEn = newLocation.en, locationZh = newLocation.zh, requirementTextEn = newRequirements.en,
+                requirementTextZh = newRequirements.zh, introEn = newIntro.en, introZh = newIntro.zh,
+                startTime = start, endTime = end, registrationDeadline = deadline, capacity = capacity))
             MutationOutcome.Success()
         }
     }
@@ -400,14 +405,36 @@ class ActivityService(
     suspend fun approve(actor: UserRoleContext, activityId: String): MutationOutcome {
         val mutex = locks.mutexFor(activityId)
         return mutex.withLock {
+            val original = txRunner.inTransaction { activityRepo.findById(activityId) }
+                ?: return@withLock MutationOutcome.NotFound
+            if (!actor.canReviewClub(original.clubId)) return@withLock MutationOutcome.Forbidden
+            if (original.storedState != StoredActivityState.PENDING_REVIEW) {
+                return@withLock MutationOutcome.ValidationFailed("Already reviewed", "该活动已被处理")
+            }
+            if (!clock.instant().isBefore(original.registrationDeadline)) {
+                return@withLock MutationOutcome.ValidationFailed("Deadline has already passed", "报名截止时间已过，请退回修改时间")
+            }
+
+            val fields = listOf(BilingualText(original.titleEn, original.titleZh),
+                BilingualText(original.locationEn, original.locationZh),
+                BilingualText(original.requirementTextEn, original.requirementTextZh),
+                BilingualText(original.introEn, original.introZh))
+            val limits = listOf(160, 160, 500, 5000)
+            val untranslated = fields.indices.filter { fields[it].en == fields[it].zh }
+            val localized = fields.toMutableList()
+            contentTranslator.localize(untranslated.map { fields[it].en }, untranslated.map(limits::get))
+                .forEachIndexed { index, text -> localized[untranslated[index]] = text }
+            val (title, location, requirements, intro) = localized
+            val act = original.copy(titleEn = title.en, titleZh = title.zh,
+                locationEn = location.en, locationZh = location.zh, requirementTextEn = requirements.en,
+                requirementTextZh = requirements.zh, introEn = intro.en, introZh = intro.zh)
+
             txRunner.inTransaction {
                 val now = clock.instant()
-                val act = activityRepo.findById(activityId) ?: return@inTransaction MutationOutcome.NotFound
-                if (!actor.canReviewClub(act.clubId)) return@inTransaction MutationOutcome.Forbidden
-                if (act.storedState != StoredActivityState.PENDING_REVIEW) {
-                    return@inTransaction MutationOutcome.ValidationFailed("Already reviewed", "该活动已被处理")
+                if (activityRepo.findById(activityId) != original) {
+                    return@inTransaction MutationOutcome.ValidationFailed("Activity changed. Reload and try again", "活动已变更，请刷新后重试")
                 }
-                if (!now.isBefore(act.registrationDeadline)) {
+                if (!now.isBefore(original.registrationDeadline)) {
                     return@inTransaction MutationOutcome.ValidationFailed("Deadline has already passed", "报名截止时间已过，请退回修改时间")
                 }
                 activityRepo.update(act.copy(storedState = StoredActivityState.PUBLISHED, returnReason = null))

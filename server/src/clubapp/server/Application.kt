@@ -48,7 +48,8 @@ fun Application.module() {
 
 fun Application.testModule(
     clock: Clock = Clock.fixed(java.time.Instant.parse("2026-12-06T11:20:00Z"), clubapp.domain.model.CAMPUS_ZONE),
-    devMode: Boolean = true
+    devMode: Boolean = true,
+    contentTranslator: clubapp.domain.port.ContentTranslator = clubapp.domain.port.ContentTranslator.Disabled
 ): AppContext {
     val db = CampusDatabase.connectInMemoryTest()
     val ctx = AppContext(
@@ -56,7 +57,8 @@ fun Application.testModule(
         clock = clock,
         publicBaseUrl = "http://localhost:8080",
         devMode = devMode,
-        snapshotDir = null
+        snapshotDir = null,
+        contentTranslator = contentTranslator
     )
     installAppPipeline(ctx, startBackgroundWorker = false)
     return ctx

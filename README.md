@@ -97,6 +97,18 @@ To match Spec S18 while using COMP2850's Ktor stack, the app ships as an install
 | `PUBLIC_BASE_URL` | Auto-detected Wi-Fi LAN URL | Base URL encoded into `/qr/{shortCode}.svg` for phone scanning |
 | `DEV_MODE` | `true` | Enables header persona switcher and `/dev/reset` (`404` when `false`) |
 | `SESSION_SECRET` | Built-in dev hex key | 64-hex-char HMAC key signing `swjtu_club_session` cookies |
+| `LIBRETRANSLATE_URL` | `http://127.0.0.1:5100` with `start-local.sh` | Base URL of a self-hosted LibreTranslate service. Set to an empty string to disable automatic translation. |
+
+Once a teacher approves an activity, the server translates its public text and saves both languages in the same database update that publishes the activity. Club announcements are translated when posted. If LibreTranslate is unavailable, saving proceeds with the original text. The language switch reads stored content.
+
+To install the local service with `uv`, run the following from the project root. Then run `./start-local.sh` to start both services. LibreTranslate downloads the English and Chinese models at first launch.
+
+```bash
+UV_PYTHON_INSTALL_DIR="$PWD/data/translation/python" \
+UV_TOOL_DIR="$PWD/data/translation/tools" \
+UV_TOOL_BIN_DIR="$PWD/data/translation/bin" \
+uv tool install --python 3.12 'libretranslate==1.9.6'
+```
 
 ## Project Deliverables
 

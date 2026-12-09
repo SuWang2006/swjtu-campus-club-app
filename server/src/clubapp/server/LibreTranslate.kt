@@ -20,12 +20,12 @@ class LibreTranslate(baseUrl: String) : ContentTranslator {
     override suspend fun translate(texts: List<String>, source: String, target: String): List<String>? {
         val payload = buildJsonObject {
             put("q", buildJsonArray { texts.forEach { add(it) } })
-            put("source", source)
-            put("target", target)
+            put("source", if (source == "zh") "zh-Hans" else source)
+            put("target", if (target == "zh") "zh-Hans" else target)
             put("format", "text")
         }
         val request = HttpRequest.newBuilder(endpoint)
-            .timeout(Duration.ofSeconds(8))
+            .timeout(Duration.ofSeconds(15))
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
             .build()

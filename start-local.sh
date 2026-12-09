@@ -23,6 +23,16 @@ fi
 export JAVA_HOME="$JDK_HOME"
 export PORT
 export DEV_MODE="${DEV_MODE:-true}"
+export LIBRETRANSLATE_URL="${LIBRETRANSLATE_URL-http://127.0.0.1:5100}"
+
+TRANSLATION_DIR="$(pwd)/data/translation"
+if [ "$LIBRETRANSLATE_URL" = "http://127.0.0.1:5100" ] &&
+   [ -x "$TRANSLATION_DIR/bin/libretranslate" ] &&
+   ! curl -fsS --max-time 2 "$LIBRETRANSLATE_URL/health" >/dev/null 2>&1; then
+  XDG_DATA_HOME="$TRANSLATION_DIR/models-data" XDG_CACHE_HOME="$TRANSLATION_DIR/uv-cache" \
+    ARGOS_CHUNK_TYPE=MINISBD nohup "$TRANSLATION_DIR/bin/libretranslate" \
+    --host 127.0.0.1 --port 5100 --load-only en,zh > run-logs/translation.log 2>&1 &
+fi
 
 nohup ./kotlin run -m server --jvm-args="--enable-native-access=ALL-UNNAMED" \
   > run-logs/server.log 2>&1 &

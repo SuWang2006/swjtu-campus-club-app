@@ -2,6 +2,8 @@ package clubapp.server
 
 import clubapp.domain.codec.PasswordHasher
 import clubapp.domain.model.*
+import clubapp.domain.port.ContentTranslator
+import clubapp.domain.service.ActivityService
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
@@ -24,6 +26,38 @@ import java.time.Instant
 
 @Suppress("unused")
 class ApplicationAndConcurrencyTest : FreeSpec({
+
+    "Approving an activity stores its translation together with publication" {
+        testApplication {
+            lateinit var ctx: AppContext
+            val provider = System.getenv("TEST_LIBRETRANSLATE_URL")?.let(::LibreTranslate)
+                ?: ContentTranslator { texts, _, _ -> texts.map { "Campus photography" } }
+            application { ctx = testModule(contentTranslator = provider) }
+            startApplication()
+
+            val (officer, teacher) = ctx.txRunner.inTransaction {
+                ctx.userRepo.resolveRoleContext("2023110418")!! to ctx.userRepo.resolveRoleContext("T-00891")!!
+            }
+            val now = ctx.clock.instant()
+            val created = ctx.activityService.createActivity(officer, ActivityService.CreateCommand(
+                clubId = "club-acm", title = "校园摄影活动", category = ActivityCategory.TECH,
+                vibe = VibeTheme.entries.first(), zoneId = "x3", location = "图书馆",
+                startTime = now.plusSeconds(7200), endTime = now.plusSeconds(10800),
+                deadline = now.plusSeconds(3600), capacity = 20, requirements = "全校学生",
+                intro = "欢迎参加校园摄影活动。", saveAsDraft = false
+            )).getOrThrow()
+            created.storedState shouldBe StoredActivityState.PENDING_REVIEW
+            created.titleEn shouldBe created.titleZh
+
+            ctx.activityService.approve(teacher, created.id)
+            val saved = ctx.txRunner.inTransaction { ctx.activityRepo.findById(created.id)!! }
+            saved.storedState shouldBe StoredActivityState.PUBLISHED
+            saved.displayTitle("zh") shouldBe "校园摄影活动"
+            saved.displayTitle("en") shouldNotBe saved.displayTitle("zh")
+            saved.introEn shouldNotBe saved.introZh
+            saved.requirementTextEn shouldNotBe saved.requirementTextZh
+        }
+    }
 
     fun extractCsrf(html: String): String {
         val doc = Jsoup.parse(html)

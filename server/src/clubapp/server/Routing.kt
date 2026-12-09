@@ -9,6 +9,7 @@ import clubapp.domain.policy.ActivityLifecycle
 import clubapp.domain.policy.EligibilityEvaluator
 import clubapp.domain.policy.ScheduleConflictDetector
 import clubapp.domain.service.ActivityService
+import clubapp.domain.service.localize
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.http.content.*
@@ -583,6 +584,9 @@ fun Application.configureRoutes(ctx: AppContext) {
             val activityCode = params["activityCode"].orEmpty().trim()
             val isRec = params["isRecruitment"] == "on"
             if (title.isNotBlank() && body.isNotBlank()) {
+                val (localizedTitle, localizedBody) = ctx.contentTranslator.localize(
+                    listOf(title.take(80), body.take(5000)), listOf(160, 5000)
+                )
                 val posted = ctx.locks.mutexFor("club:$clubId").withLock {
                     ctx.txRunner.inTransaction {
                         if (ctx.clubRepo.findById(clubId) == null) return@inTransaction false
@@ -598,10 +602,10 @@ fun Application.configureRoutes(ctx: AppContext) {
                             NewsPost(
                                 id = "news-${UUID.randomUUID().toString().take(8)}",
                                 clubId = clubId,
-                                titleEn = title.take(80),
-                                titleZh = title.take(80),
-                                bodyEn = body.take(5000),
-                                bodyZh = body.take(5000),
+                                titleEn = localizedTitle.en,
+                                titleZh = localizedTitle.zh,
+                                bodyEn = localizedBody.en,
+                                bodyZh = localizedBody.zh,
                                 isRecruitment = isRec,
                                 linkedActivityId = linked?.id,
                                 publishedAt = now

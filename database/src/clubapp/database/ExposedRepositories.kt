@@ -236,6 +236,10 @@ class ExposedActivityRepository : ActivityRepository {
             it[deadlineEpochMs] = activity.registrationDeadline.toEpochMilli()
             it[capacity] = activity.capacity
             it[storedState] = activity.storedState.name
+            it[requirementTextEn] = activity.requirementTextEn
+            it[requirementTextZh] = activity.requirementTextZh
+            it[introEn] = activity.introEn
+            it[introZh] = activity.introZh
             it[returnReason] = activity.returnReason
             it[cancelReason] = activity.cancelReason
         }
