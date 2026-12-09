@@ -1,0 +1,3 @@
+{% if submissionError is not empty %}
+<p class="submission-error" role="alert">{{ submissionError }}</p>
+{% endif %}

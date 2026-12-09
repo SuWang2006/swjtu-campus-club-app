@@ -439,6 +439,12 @@ class ExposedNewsRepository : NewsRepository {
             it[deleted] = post.deleted
         }
     }
+
+    override fun delete(id: String, clubId: String): Boolean = NewsPostsTable.update({
+        (NewsPostsTable.id eq id) and (NewsPostsTable.clubId eq clubId) and (NewsPostsTable.deleted eq false)
+    }) {
+        it[deleted] = true
+    } == 1
 }
 
 class ExposedNotificationRepository : NotificationRepository {
@@ -467,6 +473,11 @@ class ExposedNotificationRepository : NotificationRepository {
             .where { (NotificationsTable.recipientId eq userId) and (NotificationsTable.unread eq true) }
             .count().toInt()
 
+    override fun findByIdForRecipient(id: String, userId: String): NotificationItem? =
+        NotificationsTable.selectAll()
+            .where { (NotificationsTable.id eq id) and (NotificationsTable.recipientId eq userId) }
+            .singleOrNull()?.toNoti()
+
     override fun insert(item: NotificationItem) {
         NotificationsTable.insert {
             it[id] = item.id
@@ -479,6 +490,12 @@ class ExposedNotificationRepository : NotificationRepository {
             it[activityId] = item.activityId
             it[unread] = item.unread
             it[createdAtMs] = item.createdAt.toEpochMilli()
+        }
+    }
+
+    override fun markRead(id: String, userId: String) {
+        NotificationsTable.update({ (NotificationsTable.id eq id) and (NotificationsTable.recipientId eq userId) }) {
+            it[unread] = false
         }
     }
 
@@ -630,6 +647,13 @@ class ExposedClubParticipationRepository : ClubParticipationRepository {
 
     override fun handover(clubId: String, role: String, from: String, to: String): Boolean {
         if (from == to) return false
+        if (role == "OFFICER") {
+            UsersTable.select(UsersTable.userId).where { UsersTable.userId eq to }.forUpdate().singleOrNull()
+                ?: return false
+            if (ClubRolesTable.selectAll().where {
+                    (ClubRolesTable.userId eq to) and (ClubRolesTable.roleType eq "OFFICER")
+                }.count() > 0L) return false
+        }
         val removed = ClubRolesTable.deleteWhere {
             (ClubRolesTable.clubId eq clubId) and (ClubRolesTable.roleType eq role) and
                 (ClubRolesTable.userId eq from)

@@ -1,121 +1,89 @@
-# SWJTU Campus Club Activity Release and Registration App
+# 西南交通大学 · 校园社团活动平台
 
-`swjtu.club` is a bilingual (`中文 / EN`), mobile-first web application and installable Progressive Web App built for the SWJTU-Leeds Joint School `COMP2850` Mini Project. It manages the complete student society activity lifecycle at Southwest Jiaotong University's Xipu Campus: draft authoring, assigned-teacher review, ISO-18004 QR code issuance, two-step atomic registration, FIFO waitlist auto-promotion, RFC-5545 calendar sync, and interactive 3D campus venue discovery.
+用来发布社团公告、组织活动和管理报名。社团负责人提交活动，教师审核通过后，学生就能在活动页找到并报名。网页可以切换 EN / CN。
 
-## Desktop and Mobile Side-by-Side Showcase
+## 怎么打开
 
-<table>
-  <tr>
-    <th width="71%">Desktop Web &amp; 3D Xipu Campus Radar</th>
-    <th width="29%">Mobile Standalone App (PWA)</th>
-  </tr>
-  <tr>
-    <td align="center" valign="middle">
-      <a href="docs/swjtu-club-demo.mp4">
-        <img src="docs/media/demo-desktop.gif" alt="Desktop functional walkthrough" width="100%" />
-      </a>
-    </td>
-    <td align="center" valign="middle">
-      <a href="docs/swjtu-club-mobile.mp4">
-        <img src="docs/media/demo-mobile.gif" alt="Mobile standalone app walkthrough" width="100%" />
-      </a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <a href="docs/swjtu-club-demo.mp4">Open 1080p Desktop Video (MP4)</a> · <a href="docs/swjtu-club-dual-demo.mp4">Open Combined Dual-Screen Video (MP4)</a>
-    </td>
-    <td align="center">
-      <a href="docs/swjtu-club-mobile.mp4">Open HD Mobile Video (MP4)</a>
-    </td>
-  </tr>
-</table>
+先装好 JDK 21，再在项目目录运行下面的命令。
 
-<table>
-  <tr>
-    <th width="71%">Organizer Live Ops &amp; FIFO Waitlist Auto-Promotion</th>
-    <th width="29%">QR Confirmation &amp; Perforated Pass Wallet</th>
-  </tr>
-  <tr>
-    <td align="center" valign="top">
-      <img src="docs/media/screen-desktop-manage.png" alt="Organizer studio capacity expansion promoting waitlisted student" width="100%" />
-    </td>
-    <td align="center" valign="top">
-      <img src="docs/media/screen-mobile-detail.png" alt="Mobile QR confirmation sheet with schedule conflict detection" width="48%" />
-      <img src="docs/media/screen-mobile-pass.png" alt="Mobile perforated QR pass wallet and calendar sync" width="48%" />
-    </td>
-  </tr>
-</table>
+```sh
+./start-local.sh
+```
 
-## Quick Start
+打开 [http://localhost:8080](http://localhost:8080)。第一次启动会下载依赖并打包。终端关闭后，网站会继续运行。
 
-The build uses JetBrains Amper (`0.12.2`) via the checked-in `./kotlin` wrapper and requires **JDK 21**.
+关网站时回到项目目录运行下面的命令。
 
-```bash
-export JAVA_HOME="$HOME/.local/opt/jdk-21"
+```sh
+./stop-local.sh
+```
 
-# Run unit, RBAC, progressive-enhancement, and 200-coroutine concurrency tests
+如果 8080 正在使用，可以运行 `./start-local.sh 8090`，再打开 [http://localhost:8090](http://localhost:8090)。启动日志在 `run-logs/server.log`。开发时也可以用 `./run` 在终端前台运行，按 Ctrl+C 停止。
+
+## 怎么登录
+
+在登录页选对应角色。下面四个账号的演示密码都是 `swjtu123`。
+
+| 角色 | 显示名称 | 账号 |
+| --- | --- | --- |
+| 学生 | 倪开渊 | `2024116952` |
+| 教师 | 高熙溯 | `T-00891` |
+| 社团负责人 | ACM 协会 | `ACM-001` |
+| 管理员 | 管理员 | `A-DEMO` |
+
+## 每个角色能做什么
+
+- **学生**可以浏览活动和地图、报名或候补、取消报名、查看电子票和导出日历。也可以关注社团，或者向正在招新的社团提交申请。
+- **教师**在审核页查看待审核和已审核活动，可以通过或退回修改。新的审核请求会出现在通知里。打开社团详情可以关注或取消关注。
+- **社团负责人**只在活动页看到本协会的公开活动。在「活动管理」里可以发布活动、修改资料并送审。发布公告时，协会由账号决定。已发布活动提交修改后会重新审核，已有报名会保留。
+- **管理员**在活动页查看公开活动，可以打开管理总览查看社团、审核数量和审计记录。在社团详情可以关注或取消关注。
+
+点通知右侧的箭头会把这一条标为已读，并打开对应页面。活动详情、社团详情和负责人管理卡片在桌面端以浮窗打开。
+
+## 数据存在哪里
+
+网站从 `data/campus_club.mv.db` 读取当前数据。启动时会把活动和报名导出为 CSV，放到 `data/csv_snapshots/`。重启会继续使用已有的活动、公告和报名。
+
+EN / CN 切换使用预先写好的界面文案。活动审核通过后直接发布已保存的内容。公告翻译默认关闭，可以通过 `LIBRETRANSLATE_URL` 接入自行运行的 LibreTranslate 服务。
+
+## 怎么跑测试
+
+```sh
 ./kotlin test
-
-# Start the Ktor server on http://localhost:8080
-./run
 ```
 
-## Demo Accounts (Simulated SWJTU Unified Identity SSO)
+测试会检查登录权限、教师审核、活动发布、社团公告、通知已读、报名和候补等流程。并发测试会模拟 200 人同时抢 50 个名额。GitHub Actions 也会运行同一条命令。
 
-All pre-seeded directory accounts share the demo password `swjtu123`. When `DEV_MODE` is enabled (the default), the top navigation bar also exposes one-click persona pills and a dataset reset action.
+## 目录
 
-| University ID | Name | Role Context | Key Verification Path |
-| :--- | :--- | :--- | :--- |
-| `2024116952` | Lin Xiao (`林晓`) | Year 2 Student, SWJTU-Leeds | Browse `/`, filter 3D map, scan `/r/ACM-9041`, export `.ics` in `/passes` |
-| `2023110418` | Chen Yu (`陈宇`) | Officer of 5 SWJTU Societies | Create drafts, expand capacity (`+2`), update venues, export CSV in `/manage` |
-| `T-00891` | Dr. Wang Mei (`王梅`) | Assigned Club Advisor | Approve or return `MCM-5520` in `/review` |
-| `2022110901` | Zhou Ran (`周然`) | Year 3 Student, Jiuli Campus | Verify campus/year eligibility guard on `ACM-9041` |
+| 目录 | 内容 |
+| --- | --- |
+| [domain](domain/) | 活动状态、报名和候补规则、业务接口 |
+| [database](database/) | H2 数据库、演示数据和 CSV 导出 |
+| [server](server/) | Kotlin 服务端、Pebble 页面和静态资源 |
+| [docs](docs/) | 项目 Backlog、架构与分工文档、演示材料 |
 
-## Hexagonal Module Structure
+## 打包和部署
 
-Amper enforces strict compile-time module boundaries across three JVM modules:
-
-1. `domain/` (`jvm/lib`): Pure Kotlin entities, `ActivityLifecycle` state derivation, `EligibilityEvaluator`, `ScheduleConflictDetector`, repository port interfaces, per-activity striped `Mutex` services, NIST PBKDF2 password hashing, pure-Kotlin ISO-18004 QR SVG encoder, RFC-5545 `.ics` builder, and formula-safe UTF-8-BOM CSV codec. Zero web or database framework dependencies.
-2. `database/` (`jvm/lib`): JetBrains Exposed (`1.5.1`) + H2 (`2.5.252`) ACID repository implementations, 108-society SWJTU seed loader, and crash-safe `ATOMIC_MOVE` CSV snapshot exporter (`data/csv_snapshots/*.csv`). Exposed types are encapsulated behind `CampusDbHandle` so `server` cannot bypass repository ports.
-3. `server/` (`jvm/app`): Ktor 3 Netty HTTP pipeline, HMAC-signed `HttpOnly` session cookies, per-session CSRF verification, bilingual Pebble templates (`server/resources/templates/`), self-hosted fonts (`Inter` + `Noto Sans SC`), and the Three.js WebGL 3D Xipu Campus Radar (`campus3d.js`).
-
-## Mobile Standalone App (PWA) and Deployment
-
-To match Spec S18 while using COMP2850's Ktor stack, the app ships as an installable Progressive Web App (`manifest.webmanifest`, `sw.js`, iOS standalone tags, and a responsive bottom tab bar on mobile viewports):
-
-- **iOS Safari**: Open the URL, tap **Share**, and tap **Add to Home Screen**. Launching from the home-screen icon opens in full-screen standalone mode without Safari's address bar.
-- **Android Chrome / Edge**: Tap **Install App** from the browser menu to pin `swjtu.club` to the app drawer.
-- **WeChat Scan**: Scanning any poster QR code (`/qr/{shortCode}.svg`) opens the two-step registration sheet immediately inside WeChat without requiring an APK download.
-- **Cloud / HTTPS Deployment**: A multi-stage `Dockerfile` and `render.yaml` are included at the repository root. When served behind HTTPS (Render, Railway, Zeabur, or `cloudflared tunnel --url http://localhost:8080`), QR codes automatically detect `X-Forwarded-Proto` and `X-Forwarded-Host` so every generated poster points to the public HTTPS URL.
-
-## Environment Configuration
-
-| Variable | Default | Purpose |
-| :--- | :--- | :--- |
-| `PORT` | `8080` | HTTP listen port |
-| `PUBLIC_BASE_URL` | Auto-detected Wi-Fi LAN URL | Base URL encoded into `/qr/{shortCode}.svg` for phone scanning |
-| `DEV_MODE` | `true` | Enables header persona switcher and `/dev/reset` (`404` when `false`) |
-| `SESSION_SECRET` | Built-in dev hex key | 64-hex-char HMAC key signing `swjtu_club_session` cookies |
-| `LIBRETRANSLATE_URL` | `http://127.0.0.1:5100` with `start-local.sh` | Base URL of a self-hosted LibreTranslate service. Set to an empty string to disable automatic translation. |
-
-Once a teacher approves an activity, the server translates its public text and saves both languages in the same database update that publishes the activity. Club announcements are translated when posted. If LibreTranslate is unavailable, saving proceeds with the original text. The language switch reads stored content.
-
-To install the local service with `uv`, run the following from the project root. Then run `./start-local.sh` to start both services. LibreTranslate downloads the English and Chinese models at first launch.
-
-```bash
-UV_PYTHON_INSTALL_DIR="$PWD/data/translation/python" \
-UV_TOOL_DIR="$PWD/data/translation/tools" \
-UV_TOOL_BIN_DIR="$PWD/data/translation/bin" \
-uv tool install --python 3.12 'libretranslate==1.9.6'
+```sh
+./kotlin package -m server -f executable-jar
+java --enable-native-access=ALL-UNNAMED -jar build/tasks/_server_executableJarJvm/server-jvm-executable.jar
 ```
 
-## Project Deliverables
+仓库里有 [Dockerfile](Dockerfile) 和 [Render 配置](render.yaml)。Docker 构建时会先生成 JAR，运行时直接启动这个 JAR。
 
-- Dual-screen combined 1080p walkthrough video: `docs/swjtu-club-dual-demo.mp4`
-- Desktop 1080p walkthrough video: `docs/swjtu-club-demo.mp4`
-- Mobile HD walkthrough video: `docs/swjtu-club-mobile.mp4`
-- Consolidated 36-item backlog workbook: `docs/Project-Backlog-Campus-Club-App-v2.xlsx`
-- Architecture and ADR documentation: `docs/wiki/Architecture-and-ADRs.md`
-- Four-member vertical slice plan: `docs/wiki/Team-4-Member-Slices.md`
-- Local asset attribution ledger (Spec S15): `CREDITS.md`
+| 环境变量 | 用途 |
+| --- | --- |
+| `PORT` | 网站端口，默认 `8080` |
+| `DEV_MODE` | 默认开启演示模式。设为 `false` 后关闭演示管理员登录、切换账号和重置数据接口 |
+| `PUBLIC_BASE_URL` | 设置二维码使用的网站地址 |
+| `SESSION_SECRET` | 设置会话签名密钥，填写 64 位十六进制字符 |
+| `LIBRETRANSLATE_URL` | 可选的公告翻译服务地址 |
+
+## 项目资料
+
+- [产品 Backlog](docs/Project-Backlog-Campus-Club-App-v2.xlsx)
+- [架构与设计记录](docs/wiki/Architecture-and-ADRs.md)
+- [小组分工](docs/wiki/Team-4-Member-Slices.md)
+- [图片和字体来源](CREDITS.md)
+- 早期版本的[桌面演示](docs/swjtu-club-demo.mp4)、[手机演示](docs/swjtu-club-mobile.mp4)和[双屏演示](docs/swjtu-club-dual-demo.mp4)

@@ -8,6 +8,7 @@ import clubapp.domain.port.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -238,8 +239,7 @@ class ActivityService(
     private val notiRepo: NotificationRepository,
     private val auditRepo: AuditRepository,
     private val registrationService: RegistrationService,
-    private val clock: Clock,
-    private val contentTranslator: ContentTranslator = ContentTranslator.Disabled
+    private val clock: Clock
 ) {
 
     data class CreateCommand(
@@ -343,22 +343,31 @@ class ActivityService(
         intro: String,
         lang: String,
         start: Instant,
-        end: Instant,
+        end: Instant?,
         deadline: Instant,
-        capacity: Int
+        capacity: Int,
+        submitForReview: Boolean = false
     ): MutationOutcome = locks.mutexFor(activityId).withLock {
         txRunner.inTransaction {
             val act = activityRepo.findById(activityId) ?: return@inTransaction MutationOutcome.NotFound
             if (!actor.canManageClub(act.clubId)) return@inTransaction MutationOutcome.Forbidden
-            if (act.storedState != StoredActivityState.DRAFT && act.storedState != StoredActivityState.RETURNED) {
-                return@inTransaction MutationOutcome.ValidationFailed("Only drafts or returned items can be edited", "仅草稿或退回状态可修改")
+            val now = clock.instant()
+            val isDraftOrReturned = act.storedState == StoredActivityState.DRAFT || act.storedState == StoredActivityState.RETURNED
+            val canResubmit = submitForReview && (act.storedState == StoredActivityState.PENDING_REVIEW ||
+                (act.storedState == StoredActivityState.PUBLISHED && now.isBefore(act.startTime)))
+            if (!isDraftOrReturned && !canResubmit) {
+                return@inTransaction MutationOutcome.ValidationFailed("This activity can no longer be edited for review", "该活动当前无法修改并送审")
             }
             if (title.length !in 1..160 || location.length !in 1..160 || requirements.length !in 1..500 || intro.length !in 1..5000) {
                 return@inTransaction MutationOutcome.ValidationFailed("Check the venue, requirements and description", "请检查地点、参与要求和活动简介")
             }
+            val effectiveEnd = end ?: start.plus(Duration.between(act.startTime, act.endTime))
             val validation = ActivityLifecycle.validateForSubmission(title, location, intro, requirements,
-                capacity, deadline, start, end, clock.instant())
+                capacity, deadline, start, effectiveEnd, now)
             if (validation != null) return@inTransaction MutationOutcome.ValidationFailed(validation.first, validation.second)
+            if (capacity < regRepo.countConfirmed(activityId)) {
+                return@inTransaction MutationOutcome.ValidationFailed("Capacity cannot be smaller than confirmed registrations", "人数上限不能低于已报名人数")
+            }
 
             fun edited(value: String, en: String, zh: String): BilingualText =
                 if (value == if (lang == "zh") zh else en) BilingualText(en, zh) else BilingualText(value, value)
@@ -367,10 +376,19 @@ class ActivityService(
             val newLocation = edited(location, act.locationEn, act.locationZh)
             val newRequirements = edited(requirements, act.requirementTextEn, act.requirementTextZh)
             val newIntro = edited(intro, act.introEn, act.introZh)
-            activityRepo.update(act.copy(titleEn = newTitle.en, titleZh = newTitle.zh,
+            val venueChanged = newLocation.en != act.locationEn || newLocation.zh != act.locationZh
+            val updated = act.copy(titleEn = newTitle.en, titleZh = newTitle.zh,
                 locationEn = newLocation.en, locationZh = newLocation.zh, requirementTextEn = newRequirements.en,
                 requirementTextZh = newRequirements.zh, introEn = newIntro.en, introZh = newIntro.zh,
-                startTime = start, endTime = end, registrationDeadline = deadline, capacity = capacity))
+                prevLocationEn = if (venueChanged && act.storedState == StoredActivityState.PUBLISHED) act.locationEn else act.prevLocationEn,
+                prevLocationZh = if (venueChanged && act.storedState == StoredActivityState.PUBLISHED) act.locationZh else act.prevLocationZh,
+                startTime = start, endTime = effectiveEnd, registrationDeadline = deadline, capacity = capacity)
+            if (submitForReview) {
+                submitForReviewInTransaction(updated, now)
+                if (act.storedState == StoredActivityState.PUBLISHED || venueChanged || start != act.startTime || effectiveEnd != act.endTime) {
+                    notifyRegistrantsOfResubmission(updated, now)
+                }
+            } else activityRepo.update(updated)
             MutationOutcome.Success()
         }
     }
@@ -388,10 +406,14 @@ class ActivityService(
                 act.capacity, act.registrationDeadline, act.startTime, act.endTime, now
             )
             if (err != null) return@inTransaction MutationOutcome.ValidationFailed(err.first, err.second)
-            activityRepo.update(act.copy(storedState = StoredActivityState.PENDING_REVIEW, returnReason = null))
-            notifyTeachersOfSubmission(act, now)
+            submitForReviewInTransaction(act, now)
             MutationOutcome.Success()
         }
+    }
+
+    private fun submitForReviewInTransaction(act: Activity, now: Instant) {
+        activityRepo.update(act.copy(storedState = StoredActivityState.PENDING_REVIEW, returnReason = null))
+        notifyTeachersOfSubmission(act, now)
     }
 
     private fun notifyTeachersOfSubmission(act: Activity, now: Instant) {
@@ -402,42 +424,36 @@ class ActivityService(
         }
     }
 
+    private fun notifyRegistrantsOfResubmission(act: Activity, now: Instant) {
+        val affected = regRepo.findByActivity(act.id).filter {
+            it.status == RegistrationStatus.REGISTERED || it.status == RegistrationStatus.WAITLISTED
+        }
+        if (affected.isEmpty()) return
+        regRepo.markUnreadChangeForActivity(act.id)
+        for (registration in affected) {
+            notiRepo.insert(NotificationItem(UUID.randomUUID().toString(), registration.studentId, "REVIEW_UPDATE",
+                "Activity under review · ${act.titleEn}", "活动重新审核 · ${act.titleZh}",
+                "The organizer submitted an update for review. Your place is reserved.",
+                "负责人已提交修改，活动正在重新审核，你的名额已保留。", act.id, true, now))
+        }
+    }
+
     suspend fun approve(actor: UserRoleContext, activityId: String): MutationOutcome {
         val mutex = locks.mutexFor(activityId)
         return mutex.withLock {
-            val original = txRunner.inTransaction { activityRepo.findById(activityId) }
-                ?: return@withLock MutationOutcome.NotFound
-            if (!actor.canReviewClub(original.clubId)) return@withLock MutationOutcome.Forbidden
-            if (original.storedState != StoredActivityState.PENDING_REVIEW) {
-                return@withLock MutationOutcome.ValidationFailed("Already reviewed", "该活动已被处理")
-            }
-            if (!clock.instant().isBefore(original.registrationDeadline)) {
-                return@withLock MutationOutcome.ValidationFailed("Deadline has already passed", "报名截止时间已过，请退回修改时间")
-            }
-
-            val fields = listOf(BilingualText(original.titleEn, original.titleZh),
-                BilingualText(original.locationEn, original.locationZh),
-                BilingualText(original.requirementTextEn, original.requirementTextZh),
-                BilingualText(original.introEn, original.introZh))
-            val limits = listOf(160, 160, 500, 5000)
-            val untranslated = fields.indices.filter { fields[it].en == fields[it].zh }
-            val localized = fields.toMutableList()
-            contentTranslator.localize(untranslated.map { fields[it].en }, untranslated.map(limits::get))
-                .forEachIndexed { index, text -> localized[untranslated[index]] = text }
-            val (title, location, requirements, intro) = localized
-            val act = original.copy(titleEn = title.en, titleZh = title.zh,
-                locationEn = location.en, locationZh = location.zh, requirementTextEn = requirements.en,
-                requirementTextZh = requirements.zh, introEn = intro.en, introZh = intro.zh)
-
             txRunner.inTransaction {
                 val now = clock.instant()
-                if (activityRepo.findById(activityId) != original) {
-                    return@inTransaction MutationOutcome.ValidationFailed("Activity changed. Reload and try again", "活动已变更，请刷新后重试")
+                val act = activityRepo.findById(activityId) ?: return@inTransaction MutationOutcome.NotFound
+                if (!actor.canReviewClub(act.clubId)) return@inTransaction MutationOutcome.Forbidden
+                if (act.storedState != StoredActivityState.PENDING_REVIEW) {
+                    return@inTransaction MutationOutcome.ValidationFailed("Already reviewed", "该活动已被处理")
                 }
-                if (!now.isBefore(original.registrationDeadline)) {
+                if (!now.isBefore(act.registrationDeadline)) {
                     return@inTransaction MutationOutcome.ValidationFailed("Deadline has already passed", "报名截止时间已过，请退回修改时间")
                 }
-                activityRepo.update(act.copy(storedState = StoredActivityState.PUBLISHED, returnReason = null))
+                val published = act.copy(storedState = StoredActivityState.PUBLISHED, returnReason = null)
+                activityRepo.update(published)
+                registrationService.promoteWaitlistInTx(published, now)
                 notiRepo.insert(
                     NotificationItem(
                         id = UUID.randomUUID().toString(),
@@ -631,24 +647,25 @@ class ActivityService(
         actor: UserRoleContext,
         activityId: String,
         start: Instant,
-        end: Instant
+        end: Instant?
     ): MutationOutcome = locks.mutexFor(activityId).withLock {
         txRunner.inTransaction {
             val now = clock.instant()
             val act = activityRepo.findById(activityId) ?: return@inTransaction MutationOutcome.NotFound
             if (!actor.canManageClub(act.clubId)) return@inTransaction MutationOutcome.Forbidden
+            val effectiveEnd = end ?: start.plus(Duration.between(act.startTime, act.endTime))
             if (act.storedState != StoredActivityState.PUBLISHED || now >= act.startTime ||
-                start <= now || start <= act.registrationDeadline || end <= start) {
+                start <= now || start <= act.registrationDeadline || effectiveEnd <= start) {
                 return@inTransaction MutationOutcome.ValidationFailed(
                     "Choose a future start after the registration deadline and an end after the start",
                     "请选择晚于报名截止的未来开始时间，结束时间须晚于开始时间"
                 )
             }
-            if (start == act.startTime && end == act.endTime) return@inTransaction MutationOutcome.Success()
-            activityRepo.update(act.copy(startTime = start, endTime = end))
+            if (start == act.startTime && effectiveEnd == act.endTime) return@inTransaction MutationOutcome.Success()
+            activityRepo.update(act.copy(startTime = start, endTime = effectiveEnd))
             regRepo.markUnreadChangeForActivity(activityId)
             val dateFormat = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(CAMPUS_ZONE)
-            val change = "${dateFormat.format(act.startTime)} → ${dateFormat.format(start)} – ${dateFormat.format(end)}"
+            val change = "${dateFormat.format(act.startTime)} → ${dateFormat.format(start)} – ${dateFormat.format(effectiveEnd)}"
             regRepo.findByActivity(activityId)
                 .filter { it.status == RegistrationStatus.REGISTERED || it.status == RegistrationStatus.WAITLISTED }
                 .forEach {
@@ -662,7 +679,7 @@ class ActivityService(
         }
     }
 
-    suspend fun cancelActivity(actor: UserRoleContext, activityId: String, reason: String, emergency: Boolean = false): MutationOutcome {
+    suspend fun cancelActivity(actor: UserRoleContext, activityId: String, reason: String, emergency: Boolean = false, remove: Boolean = false): MutationOutcome {
         val clean = reason.trim()
         if (clean.length !in 2..600) return MutationOutcome.ValidationFailed("Reason required", "请填写取消原因")
         val mutex = locks.mutexFor(activityId)
@@ -670,19 +687,20 @@ class ActivityService(
             txRunner.inTransaction {
                 val now = clock.instant()
                 val act = activityRepo.findById(activityId) ?: return@inTransaction MutationOutcome.NotFound
-                val permitted = if (emergency) actor.canReviewClub(act.clubId) else actor.canManageClub(act.clubId)
+                val permitted = if (emergency || remove) actor.canReviewClub(act.clubId) else actor.canManageClub(act.clubId)
                 if (!permitted) return@inTransaction MutationOutcome.Forbidden
                 if (act.storedState != StoredActivityState.PUBLISHED) {
                     return@inTransaction MutationOutcome.ValidationFailed("Activity is not published", "活动未发布")
                 }
-                if (now >= (if (emergency) act.endTime else act.startTime)) {
+                if (!remove && now >= (if (emergency) act.endTime else act.startTime)) {
                     return@inTransaction MutationOutcome.ValidationFailed("Activity already started", "活动已开始，无法取消")
                 }
-                activityRepo.update(act.copy(storedState = StoredActivityState.CANCELLED, cancelReason = clean))
-                val affected = regRepo.findByActivity(activityId).filter {
+                val state = if (remove) StoredActivityState.REMOVED else StoredActivityState.CANCELLED
+                activityRepo.update(act.copy(storedState = state, cancelReason = clean))
+                val affected = if (now >= act.endTime) emptyList() else regRepo.findByActivity(activityId).filter {
                     it.status == RegistrationStatus.REGISTERED || it.status == RegistrationStatus.WAITLISTED
                 }
-                regRepo.cancelAllForActivity(activityId)
+                if (affected.isNotEmpty()) regRepo.cancelAllForActivity(activityId)
                 for (r in affected) {
                     notiRepo.insert(
                         NotificationItem(
@@ -691,7 +709,7 @@ class ActivityService(
                             type = "CANCELLED",
                             titleEn = "Cancelled · ${act.titleEn}",
                             titleZh = "活动取消 · ${act.titleZh}",
-                            bodyEn = clean,
+                            bodyEn = if (remove) "The reviewer removed this activity." else clean,
                             bodyZh = clean,
                             activityId = act.id,
                             unread = true,
@@ -703,7 +721,11 @@ class ActivityService(
                     AuditEntry(
                         id = UUID.randomUUID().toString(),
                         actorId = actor.user.userId,
-                        action = if (emergency) "EMERGENCY_TAKEDOWN" else "CANCEL_ACTIVITY",
+                        action = when {
+                            remove -> "REMOVE_ACTIVITY"
+                            emergency -> "EMERGENCY_TAKEDOWN"
+                            else -> "CANCEL_ACTIVITY"
+                        },
                         targetType = "ACTIVITY",
                         targetId = act.id,
                         detail = clean,

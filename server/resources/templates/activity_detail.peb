@@ -18,6 +18,7 @@
     </div>
 
     <div class="sheet-main">
+{% include "partials/submission_error.peb" %}
       <div class="sheet-heading">
         <h1 class="sheet-title">{{ item.title }}</h1>
         {% if item.derivedStatus == 'OPEN' and item.spotsLeft > 0 %}
@@ -60,7 +61,9 @@
       </div>
       {% endif %}
 
-      {% if auth.canRegisterForActivities %}
+      {% if auth.isOfficer and not auth.isAdmin and canManageThis %}
+      <a href="/manage?selected={{ item.id }}" class="btn-solid sheet-manage-action">{{ lang == 'zh' ? '管理' : 'Manage' }}</a>
+      {% elseif auth.canRegisterForActivities %}
       <div class="luma-reg-card">
         <div class="luma-reg-body">
           {% if item.myStatus == 'REGISTERED' or item.myStatus == 'WAITLISTED' %}
@@ -115,6 +118,15 @@
           {% endif %}
         </div>
       </div>
+      {% elseif canRemoveActivity %}
+      <form method="post" action="/review/{{ item.id }}/remove" class="review-remove-form"
+            data-confirm="{{ lang == 'zh' ? '确定删除这项活动？' : 'Delete this activity?' }}">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <button type="submit" class="btn-solid sheet-review-status review-remove-button" aria-label="{{ lang == 'zh' ? '删除活动' : 'Delete activity' }}">
+          <span class="review-remove-status" aria-hidden="true">{{ lang == 'zh' ? '已审核' : 'Reviewed' }}</span>
+          <span class="review-remove-label" aria-hidden="true">{{ lang == 'zh' ? '删除活动' : 'Delete activity' }}</span>
+        </button>
+      </form>
       {% elseif auth.isTeacher %}
       <button type="button" class="btn-solid sheet-review-status" disabled>
         {% if item.storedState == 'PUBLISHED' %}
@@ -132,22 +144,6 @@
       {% endif %}
     </div>
   </div>
-  {% if canManageThis %}
-  <div class="sheet-theme-controls">
-    <div class="theme-dots">
-      {% for v in vibeOptions %}
-      <form method="post" action="/manage/activities/{{ item.id }}/theme" style="display:inline">
-        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-        <input type="hidden" name="vibe" value="{{ v.id }}" />
-        <button type="submit" class="theme-chip {{ item.vibe.id == v.id ? 'active' : '' }}">
-          <span class="swatch-circle" style="background:{{ v.accentHex }}"></span>
-          <span>{{ lang == 'zh' ? v.nameZh : v.nameEn }}</span>
-        </button>
-      </form>
-      {% endfor %}
-    </div>
-  </div>
-  {% endif %}
   <template data-activity-card-status>{% include "partials/activity_status.peb" %}</template>
 </article>
 {% endblock %}

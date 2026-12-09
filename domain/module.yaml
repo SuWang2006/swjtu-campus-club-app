@@ -4,6 +4,11 @@ product:
   type: lib
   platforms: [jvm]
 
+settings:
+  jvm:
+    jdk:
+      version: 21
+
 # Local deployment: use a faster Maven Central mirror (Aliyun)
 repositories:
   - id: mavenCentral

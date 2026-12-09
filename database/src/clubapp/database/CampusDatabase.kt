@@ -3,6 +3,7 @@ package clubapp.database
 import clubapp.domain.codec.PasswordHasher
 import clubapp.domain.codec.SafeCsvCodec
 import clubapp.domain.model.*
+import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.*
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.nio.charset.StandardCharsets
@@ -14,13 +15,20 @@ import java.util.UUID
 
 object CampusDatabase {
     const val DEMO_ADMIN_ID = "A-DEMO"
+    const val DEMO_ACM_ACCOUNT_ID = "ACM-001"
+
+    private data class DemoName(val en: String, val zh: String, val initials: String)
+
+    private val demoStudentName = DemoName("Ni Kaiyuan", "倪开渊", "NK")
+    private val demoTeacherName = DemoName("Gao Xisu", "高熙溯", "GX")
+    private val demoAdminName = DemoName("Administrator", "管理员", "AD")
 
     fun ensureDemoAdministrator(handle: CampusDbHandle) {
         transaction(handle.exposedDb) {
             val users = ExposedUserRepository()
             if (users.findById(DEMO_ADMIN_ID) == null) {
                 users.insert(UserAccount(DEMO_ADMIN_ID, PasswordHasher.hash("swjtu123"),
-                    "Demo Administrator", "演示管理员", "AD", 0, "Xipu",
+                    demoAdminName.en, demoAdminName.zh, demoAdminName.initials, 0, "Xipu",
                     "Campus Club Platform", "校园社团平台", isAdmin = true))
             }
         }
@@ -50,11 +58,58 @@ object CampusDatabase {
             SchemaUtils.create(*ALL_TABLES)
             if (UsersTable.selectAll().count() == 0L) {
                 seedAll()
+            } else {
+                migrateDemoAcmAccount()
+                migrateDemoDisplayNames()
             }
         }
         val handle = CampusDbHandle(db)
         exportAtomicCsvSnapshots(handle, dataDir.resolve("csv_snapshots"))
         return handle
+    }
+
+    private fun migrateDemoAcmAccount() {
+        val legacyId = "2023110418"
+        val users = ExposedUserRepository()
+        val legacy = users.findById(legacyId) ?: return
+        check(users.findById(DEMO_ACM_ACCOUNT_ID) == null) { "Both demo ACM accounts exist" }
+        users.insert(legacy.copy(userId = DEMO_ACM_ACCOUNT_ID, nameEn = "ACM Association", nameZh = "ACM 协会",
+            initials = "ACM", yearOfStudy = 0))
+
+        ClubRolesTable.deleteWhere {
+            (userId eq legacyId) and (roleType eq "OFFICER") and
+                (clubId inList listOf("club-robotics", "club-yangyin", "club-bball", "club-math"))
+        }
+        ClubRolesTable.update({ ClubRolesTable.userId eq legacyId }) { it[userId] = DEMO_ACM_ACCOUNT_ID }
+        ClubFollowsTable.update({ ClubFollowsTable.userId eq legacyId }) { it[userId] = DEMO_ACM_ACCOUNT_ID }
+        ClubApplicationsTable.update({ ClubApplicationsTable.userId eq legacyId }) { it[userId] = DEMO_ACM_ACCOUNT_ID }
+        ActivitiesTable.update({ ActivitiesTable.createdBy eq legacyId }) { it[createdBy] = DEMO_ACM_ACCOUNT_ID }
+        RegistrationsTable.update({ RegistrationsTable.studentId eq legacyId }) { it[studentId] = DEMO_ACM_ACCOUNT_ID }
+        NotificationsTable.update({ NotificationsTable.recipientId eq legacyId }) { it[recipientId] = DEMO_ACM_ACCOUNT_ID }
+        AuditLogsTable.update({ AuditLogsTable.actorId eq legacyId }) { it[actorId] = DEMO_ACM_ACCOUNT_ID }
+        AuditLogsTable.update({ (AuditLogsTable.targetId eq legacyId) and (AuditLogsTable.targetType eq "USER") }) {
+            it[targetId] = DEMO_ACM_ACCOUNT_ID
+        }
+        UsersTable.deleteWhere { userId eq legacyId }
+    }
+
+    private fun migrateDemoDisplayNames() {
+        val changes = listOf(
+            Triple("2024116952", listOf("林晓", "张开渊"), demoStudentName),
+            Triple("T-00891", listOf("王梅", "王溯"), demoTeacherName),
+            Triple(DEMO_ADMIN_ID, listOf("演示管理员"), demoAdminName)
+        )
+        for ((id, oldNames, newName) in changes) {
+            UsersTable.update({ (UsersTable.userId eq id) and (UsersTable.nameZh inList oldNames) }) {
+                it[nameZh] = newName.zh
+                it[nameEn] = newName.en
+                it[initials] = newName.initials
+            }
+            RegistrationsTable.update({ (RegistrationsTable.studentId eq id) and (RegistrationsTable.studentNameZh inList oldNames) }) {
+                it[studentNameZh] = newName.zh
+                it[studentNameEn] = newName.en
+            }
+        }
     }
 
     fun connectInMemoryTest(name: String = UUID.randomUUID().toString()): CampusDbHandle {
@@ -135,9 +190,9 @@ object CampusDatabase {
 
         // 1. Seed Users (Student, Club Officer, Assigned Teacher, Edge-Case Y3 Jiuli Student + Synthetic Peers)
         val coreUsers = listOf(
-            UserAccount("2024116952", defaultHash, "Lin Xiao", "林晓", "LX", 2, "Xipu", "SWJTU-Leeds Joint School", "西南交大-利兹学院"),
-            UserAccount("2023110418", defaultHash, "Chen Yu", "陈宇", "CY", 3, "Xipu", "School of Computing & AI", "计算机与人工智能学院"),
-            UserAccount("T-00891", defaultHash, "Dr. Wang Mei", "王梅", "WM", 0, "Xipu", "Youth League Club Office", "校团委社团管理中心"),
+            UserAccount("2024116952", defaultHash, demoStudentName.en, demoStudentName.zh, demoStudentName.initials, 2, "Xipu", "SWJTU-Leeds Joint School", "西南交大-利兹学院"),
+            UserAccount(DEMO_ACM_ACCOUNT_ID, defaultHash, "ACM Association", "ACM 协会", "ACM", 0, "Xipu", "School of Computing & AI", "计算机与人工智能学院"),
+            UserAccount("T-00891", defaultHash, demoTeacherName.en, demoTeacherName.zh, demoTeacherName.initials, 0, "Xipu", "Youth League Club Office", "校团委社团管理中心"),
             UserAccount("2022110901", defaultHash, "Zhou Ran", "周然", "ZR", 3, "Jiuli", "School of Civil Engineering", "土木工程学院")
         )
         for (u in coreUsers) {
@@ -216,9 +271,7 @@ object CampusDatabase {
 
         // 3. Role Assignments
         ClubRolesTable.insert { it[userId] = "2024116952"; it[clubId] = "club-yangyin"; it[roleType] = "MEMBER" }
-        for (cid in listOf("club-acm", "club-robotics", "club-yangyin", "club-bball", "club-math")) {
-            ClubRolesTable.insert { it[userId] = "2023110418"; it[clubId] = cid; it[roleType] = "OFFICER" }
-        }
+        ClubRolesTable.insert { it[userId] = DEMO_ACM_ACCOUNT_ID; it[clubId] = "club-acm"; it[roleType] = "OFFICER" }
         for (cid in listOf("club-acm", "club-robotics", "club-yangyin", "club-trans", "club-math", "club-bball")) {
             ClubRolesTable.insert { it[userId] = "T-00891"; it[clubId] = cid; it[roleType] = "TEACHER" }
         }
@@ -242,7 +295,7 @@ object CampusDatabase {
                 requirementTextEn = "All SWJTU students · Campus ID check-in", requirementTextZh = "全校学生 · 凭一卡通核销",
                 introEn = "Twelve campus duos and fingerstyle soloists performing indie folk and acoustic arrangements beside Xi Lake.",
                 introZh = "十二组校园乐手在犀湖岸边带来指弹独奏、独立民谣与电影原声改编，最后 20 分钟开放即兴合奏。",
-                returnReason = null, cancelReason = null, createdBy = "2023110418", createdAt = bootAt
+                returnReason = null, cancelReason = null, createdBy = DEMO_ACM_ACCOUNT_ID, createdAt = bootAt
             ),
             Activity(
                 id = "act-acm-contest", shortCode = "ACM-9041", clubId = "club-acm",
@@ -260,7 +313,7 @@ object CampusDatabase {
                 requirementTextZh = "限大一、大二本科生 · 支持 C++ / Kotlin / Python",
                 introEn = "Six algorithmic problems covering graph shortest paths and dynamic programming, followed by live problem review.",
                 introZh = "共设 6 道算法赛题，赛后由 ICPC 区域赛金奖队员现场拆解题解，前 15 名直通寒假集训队。",
-                returnReason = null, cancelReason = null, createdBy = "2023110418", createdAt = bootAt
+                returnReason = null, cancelReason = null, createdBy = DEMO_ACM_ACCOUNT_ID, createdAt = bootAt
             ),
             Activity(
                 id = "act-bball-3v3", shortCode = "BBA-3309", clubId = "club-bball",
@@ -278,7 +331,7 @@ object CampusDatabase {
                 requirementTextZh = "内场观众席 · 满员自动顺位候补",
                 introEn = "Eight finalist college teams battle for the championship inside the Flying Saucer Arena, plus halftime three-point shootout.",
                 introZh = "八强学院代表队决战飞碟体育馆主馆，中场休息向持票观众开放三分球挑战。",
-                returnReason = null, cancelReason = null, createdBy = "2023110418", createdAt = bootAt
+                returnReason = null, cancelReason = null, createdBy = DEMO_ACM_ACCOUNT_ID, createdAt = bootAt
             ),
             Activity(
                 id = "act-robomaster-open", shortCode = "ROB-2026", clubId = "club-robotics",
@@ -295,7 +348,7 @@ object CampusDatabase {
                 requirementTextEn = "Open to all majors", requirementTextZh = "不限专业年级",
                 introEn = "Live demos of omni-directional sentry chassis, auto-aim vision, and LiDAR navigation, with winter team Q&A.",
                 introZh = "现场展示全向轮哨兵底盘、视觉自瞄与激光雷达导航实机运行，开放寒假考核现场答疑。",
-                returnReason = null, cancelReason = null, createdBy = "2023110418", createdAt = bootAt
+                returnReason = null, cancelReason = null, createdBy = DEMO_ACM_ACCOUNT_ID, createdAt = bootAt
             ),
             Activity(
                 id = "act-rail-tech", shortCode = "TSC-1896", clubId = "club-trans",
@@ -313,7 +366,7 @@ object CampusDatabase {
                 requirementTextZh = "签到可计第二课堂实践学时",
                 introEn = "Hands-on bogie and traction walkthrough across SWJTU's retired steam, diesel, electric, and CFC-01 maglev trains.",
                 introZh = "由国赛获奖学长带队，实地讲解建设B型蒸汽机车、东风4、韶山1与交大磁浮 CFC-01 的牵引与转向架构造。",
-                returnReason = null, cancelReason = null, createdBy = "2023110418", createdAt = bootAt
+                returnReason = null, cancelReason = null, createdBy = DEMO_ACM_ACCOUNT_ID, createdAt = bootAt
             ),
             Activity(
                 id = "act-pending-math", shortCode = "MCM-5520", clubId = "club-math",
@@ -330,17 +383,17 @@ object CampusDatabase {
                 requirementTextEn = "Year 1–3 undergraduates", requirementTextZh = "大一至大三本科生",
                 introEn = "Past national first-prize winners share problem formulation, Python/MATLAB workflow, and on-spot 3-person team matching.",
                 introZh = "国赛一等奖队伍分享建模破题、代码仿真与论文排版经验，并设现场三人跨专业自由组队环节。",
-                returnReason = null, cancelReason = null, createdBy = "2023110418", createdAt = bootAt.plusSeconds(3600)
+                returnReason = null, cancelReason = null, createdBy = DEMO_ACM_ACCOUNT_ID, createdAt = bootAt.plusSeconds(3600)
             )
         )
         seededActivities.forEach { actRepo.insert(it) }
 
-        // 5. Seed Registrations (Lin Xiao registered for guitar; 50 seats filled on basketball 3v3!)
+        // 5. Seed registrations for the demo student and activity rosters.
         val regRepo = ExposedRegistrationRepository(actRepo)
         regRepo.insert(
             Registration(
                 id = "reg-lin-guitar", refCode = "YYM-9A4C", activityId = "act-guitar-night",
-                studentId = "2024116952", studentNameEn = "Lin Xiao", studentNameZh = "林晓",
+                studentId = "2024116952", studentNameEn = demoStudentName.en, studentNameZh = demoStudentName.zh,
                 collegeEn = "SWJTU-Leeds Joint School", collegeZh = "西南交大-利兹学院",
                 status = RegistrationStatus.REGISTERED, createdAt = bootAt,
                 hasUnreadChange = true, reminderOffsets = listOf("3h", "30m")
@@ -366,7 +419,7 @@ object CampusDatabase {
                 )
             }
         }
-        seedFillerRegs("act-guitar-night", "YYF", 56)      // + Lin Xiao = 57/60 (3 left!)
+        seedFillerRegs("act-guitar-night", "YYF", 56)      // 57/60 including the demo student
         seedFillerRegs("act-acm-contest", "ACF", 31)       // 31/45
         seedFillerRegs("act-bball-3v3", "BBF", 50)         // 50/50 FULL!
         seedFillerRegs("act-robomaster-open", "RBF", 29)   // 29/35

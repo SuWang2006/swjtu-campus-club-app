@@ -7,20 +7,15 @@ COPY domain ./domain
 COPY database ./database
 COPY server ./server
 
-RUN chmod +x ./kotlin && ./kotlin build
+RUN chmod +x ./kotlin && ./kotlin package -m server -f executable-jar
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 
-COPY --from=builder /workspace/build ./build
-COPY project.yaml libs.versions.toml kotlin run ./
-COPY domain/module.yaml ./domain/module.yaml
-COPY database/module.yaml ./database/module.yaml
-COPY server/module.yaml ./server/module.yaml
-COPY --from=builder /root/.cache/JetBrains/Amper /root/.cache/JetBrains/Amper
+COPY --from=builder /workspace/build/tasks/_server_executableJarJvm/server-jvm-executable.jar ./server.jar
 
 ENV PORT=8080
 ENV DEV_MODE=true
 EXPOSE 8080
 
-CMD ["./kotlin", "run", "-m", "server", "--jvm-args=--enable-native-access=ALL-UNNAMED"]
+CMD ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/server.jar"]

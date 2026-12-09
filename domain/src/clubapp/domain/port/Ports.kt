@@ -68,12 +68,15 @@ data class DueReminderRecord(
 interface NewsRepository {
     fun findRecent(clubId: String? = null, limit: Int = 30): List<NewsPost>
     fun insert(post: NewsPost)
+    fun delete(id: String, clubId: String): Boolean
 }
 
 interface NotificationRepository {
     fun findByRecipient(userId: String, limit: Int = 30): List<NotificationItem>
+    fun findByIdForRecipient(id: String, userId: String): NotificationItem?
     fun countUnread(userId: String): Int
     fun insert(item: NotificationItem)
+    fun markRead(id: String, userId: String)
     fun markAllRead(userId: String)
 }
 

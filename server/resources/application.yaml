@@ -3,5 +3,5 @@ ktor:
     modules:
       - clubapp.server.ApplicationKt.module
   deployment:
-    port: 8080
+    port: ${PORT:8080}
     host: 0.0.0.0

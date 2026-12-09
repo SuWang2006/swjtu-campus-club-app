@@ -17,7 +17,7 @@ object ActivityLifecycle {
             StoredActivityState.DRAFT -> DerivedActivityStatus.DRAFT
             StoredActivityState.PENDING_REVIEW -> DerivedActivityStatus.PENDING_REVIEW
             StoredActivityState.RETURNED -> DerivedActivityStatus.RETURNED
-            StoredActivityState.CANCELLED -> DerivedActivityStatus.CANCELLED
+            StoredActivityState.CANCELLED, StoredActivityState.REMOVED -> DerivedActivityStatus.CANCELLED
             StoredActivityState.PUBLISHED -> {
                 val spotsLeft = (activity.capacity - confirmedCount).coerceAtLeast(0)
                 when {
@@ -104,7 +104,7 @@ object ScheduleConflictDetector {
     ): Activity? {
         return existingConfirmedActivities.firstOrNull { other ->
             other.id != target.id &&
-                other.storedState != StoredActivityState.CANCELLED &&
+                other.storedState != StoredActivityState.CANCELLED && other.storedState != StoredActivityState.REMOVED &&
                 target.startTime.isBefore(other.endTime) &&
                 other.startTime.isBefore(target.endTime)
         }

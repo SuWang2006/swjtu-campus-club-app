@@ -1,0 +1,41 @@
+{% set reviewCard = reviewEntry is defined %}
+{% set canOpen = not reviewCard or item.storedState != 'RETURNED' %}
+<article class="luma-card"{% if not reviewCard %} data-zone="{{ item.zoneId }}"{% endif %}{% if canOpen %} data-activity-card{% endif %}>
+  <div class="luma-card-content">
+    <div class="luma-card-heading">
+      <h2 class="luma-card-title">
+        {% if canOpen %}<a href="/activities/{{ item.id }}" data-activity-link>{{ item.title }}</a>
+        {% else %}{{ item.title }}{% endif %}
+      </h2>
+      {% if reviewCard %}
+      <div class="luma-review-status">
+        {% if item.storedState == 'RETURNED' %}
+        <span class="micro-tag neutral">{{ lang == 'zh' ? '已退回' : 'Returned' }}</span>
+        {% elseif item.storedState == 'CANCELLED' %}
+        <span class="micro-tag neutral">{{ ui.cancelledBadge }}</span>
+        {% else %}
+        <span class="micro-tag going">{{ lang == 'zh' ? '已审核' : 'Reviewed' }}</span>
+        {% endif %}
+      </div>
+      {% else %}
+      <div class="luma-card-status">{% include "partials/activity_status.peb" %}</div>
+      {% endif %}
+    </div>
+
+    <div class="luma-meta-line">
+      {% set avatar = item.clubAvatar %}
+      {% include "partials/club_avatar.peb" %}
+      <span>{{ item.clubName }}</span>
+    </div>
+
+    <div class="luma-card-time">
+      <span class="luma-time-label">{{ icon("alarm") }} {% if reviewCard %}{{ item.dateLabel }} · {% endif %}{{ item.startHhMm }}</span>
+    </div>
+    <div class="luma-meta-line venue-line">
+      {{ icon("mapPin") }} <span>{{ item.location }}</span>
+    </div>
+  </div>
+  {% if canOpen %}<a href="/activities/{{ item.id }}" tabindex="-1" aria-hidden="true">{% endif %}
+    <img class="luma-cover" src="{{ item.coverPath }}" alt="{{ item.title }}" loading="lazy" />
+  {% if canOpen %}</a>{% endif %}
+</article>

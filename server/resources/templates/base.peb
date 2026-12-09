@@ -13,7 +13,7 @@
   <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/icons/swjtu-favicon.svg" />
   <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png" />
   <title>{{ lang == 'zh' ? '西南交通大学 · 校园社团活动平台' : 'Southwest Jiaotong University · Campus Club Activities' }}</title>
-  <link rel="stylesheet" href="/css/app.css?v=82" />
+  <link rel="stylesheet" href="/css/app.css?v=88" />
   {% block headExtra %}{% endblock %}
 </head>
 <body class="{% block bodyClass %}{% endblock %}">
@@ -86,9 +86,9 @@
                 <strong class="account-name">{{ lang == 'zh' ? currentUser.nameZh : currentUser.nameEn }}</strong>
                 <span class="account-id">
                   {% if lang == 'zh' %}
-                    {{ auth.isAdmin ? '账号' : (auth.isTeacher ? '工号' : '学号') }}
+                    {{ auth.isAdmin ? '账号' : (auth.isTeacher ? '工号' : (auth.isOfficer ? '社团编号' : '学号')) }}
                   {% else %}
-                    {{ auth.isAdmin ? 'Account ID' : (auth.isTeacher ? 'Staff ID' : 'Student ID') }}
+                    {{ auth.isAdmin ? 'Account ID' : (auth.isTeacher ? 'Staff ID' : (auth.isOfficer ? 'Club ID' : 'Student ID')) }}
                   {% endif %}
                   {{ currentUser.userId }}
                 </span>
@@ -106,9 +106,6 @@
   </header>
 
   <main id="main-content" class="page-wrap {% block mainClass %}{% endblock %}">
-    {% if flash is not empty %}
-    <div class="flash-toast" role="status" aria-live="polite">{{ flash }}</div>
-    {% endif %}
     {% block main %}{% endblock %}
     {% if currentUser is defined %}
       {% include "partials/activity_dialog.peb" %}
@@ -148,6 +145,10 @@
 
   {% block scripts %}{% endblock %}
   <script>
+    document.addEventListener("submit", (event) => {
+      const message = event.target.dataset.confirm;
+      if (message && !window.confirm(message)) event.preventDefault();
+    });
     const accountMenu = document.querySelector(".account-menu");
     if (accountMenu) {
       document.addEventListener("click", (event) => {

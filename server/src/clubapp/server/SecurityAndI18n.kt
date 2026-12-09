@@ -17,7 +17,7 @@ data class AppSession(
     val userId: String = "",
     val lang: String = "zh",
     val csrfToken: String = newCsrfToken(),
-    val flash: String = ""
+    val submissionError: String = ""
 ) {
     companion object {
         private val rng = SecureRandom()
@@ -234,9 +234,9 @@ suspend fun ApplicationCall.respondPage(
     status: HttpStatusCode = HttpStatusCode.OK
 ) {
     val sess = currentSession()
-    val flash = sess.flash
-    if (flash.isNotEmpty()) {
-        sessions.set(sess.copy(flash = ""))
+    val submissionError = sess.submissionError
+    if (submissionError.isNotEmpty()) {
+        sessions.set(sess.copy(submissionError = ""))
     }
     val roleCtx = resolveAuthContext(appCtx)
 
@@ -248,7 +248,9 @@ suspend fun ApplicationCall.respondPage(
             }
             val unread = appCtx.notiRepo.countUnread(roleCtx.user.userId)
             val pending = if (roleCtx.isTeacher || roleCtx.isAdmin) {
-                appCtx.activityRepo.findPendingByClubIds(roleCtx.assignedClubIds).size
+                val activeClubIds = appCtx.clubRepo.findAllActive().map { it.id }.toSet()
+                val reviewable = if (roleCtx.isAdmin) activeClubIds else roleCtx.assignedClubIds.intersect(activeClubIds)
+                appCtx.activityRepo.findPendingByClubIds(reviewable).size
             } else 0
             Triple(passes, unread, pending)
         }
@@ -260,7 +262,7 @@ suspend fun ApplicationCall.respondPage(
     model["lang"] = sess.lang
     model["ui"] = UiBundle.forLang(sess.lang)
     model["csrfToken"] = sess.csrfToken
-    model["flash"] = flash
+    model["submissionError"] = submissionError
     model["activeNav"] = activeNav
     model["devMode"] = appCtx.devMode
     model["currentUri"] = sanitizeReturnPath(request.uri)

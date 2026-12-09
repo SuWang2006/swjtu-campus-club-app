@@ -51,7 +51,7 @@ class DomainSpecsTest : FreeSpec({
         introZh = "简介",
         returnReason = null,
         cancelReason = null,
-        createdBy = "2023110418",
+        createdBy = "ACM-001",
         createdAt = Instant.parse("2026-12-01T00:00:00Z")
     )
 

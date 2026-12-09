@@ -13,7 +13,7 @@
 
   function showError(link) {
     const message = error.content.cloneNode(true);
-    message.querySelector("[data-activity-full-link]").href = link.href;
+    message.querySelector("[data-activity-full-link]").href = link.href ?? link.form.dataset.notificationTarget;
     content.replaceChildren(message);
   }
 
@@ -30,8 +30,16 @@
     if (current !== activity || !dialog.open) return;
 
     sheet.querySelector("[data-activity-detail-back], [data-club-detail-back]")?.remove();
-    const flash = page.querySelector(".flash-toast");
-    content.replaceChildren(...(flash ? [flash, sheet] : [sheet]));
+    content.replaceChildren(sheet);
+
+    const row = activity.link.closest("[data-notification-unread]");
+    if (row) {
+      row.dataset.notificationUnread = "false";
+      const badge = document.querySelector(".noti-btn .nav-badge");
+      const updatedBadge = page.querySelector(".noti-btn .nav-badge");
+      if (badge && updatedBadge) badge.replaceWith(updatedBadge);
+      else if (badge) badge.remove();
+    }
   }
 
   async function openPoster(link, activity) {
@@ -123,6 +131,24 @@
     dialog.showModal();
     try {
       await renderDetail(activity, await fetch(activity.link.href, {cache: "no-store"}));
+    } catch {
+      if (current === activity && dialog.open) showError(activity.link);
+    }
+  });
+
+  document.addEventListener("submit", async (event) => {
+    const form = event.target;
+    if (!desktop.matches || dialog.open || !form.matches("form[data-notification-target]")) return;
+    const target = new URL(form.dataset.notificationTarget, location.href);
+    if (target.origin !== location.origin || !/^\/activities\/[^/]+$/.test(target.pathname)) return;
+    event.preventDefault();
+    const activity = {link: event.submitter ?? form.querySelector("button"), isClub: false};
+    current = activity;
+    content.replaceChildren(loading.content.cloneNode(true));
+    dialog.showModal();
+    try {
+      const body = new URLSearchParams(new FormData(form));
+      await renderDetail(activity, await fetch(form.action, {method: "POST", body, cache: "no-store"}));
     } catch {
       if (current === activity && dialog.open) showError(activity.link);
     }

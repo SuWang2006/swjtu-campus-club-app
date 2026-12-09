@@ -3,7 +3,7 @@
 
 {% block main %}
 <section class="listing-intro" aria-labelledby="discover-title">
-  <h1 id="discover-title">{{ lang == 'zh' ? '发现活动' : 'Discover Activities' }}</h1>
+  <h1 id="discover-title">{{ auth.isClubOfficerView ? (lang == 'zh' ? '社团活动' : 'Club Activities') : (lang == 'zh' ? '发现活动' : 'Discover Activities') }}</h1>
   <span class="listing-count">{{ totalMatching }} {{ ui.eventsUnit }}</span>
 </section>
 
@@ -74,34 +74,7 @@
         <div class="luma-spine"><span class="luma-spine-dot"></span></div>
         <div class="luma-cards-col">
           {% for item in grp.items %}
-          <article class="luma-card" data-zone="{{ item.zoneId }}" data-activity-card>
-            <div class="luma-card-content">
-              <div class="luma-card-heading">
-                <h2 class="luma-card-title">
-                  <a href="/activities/{{ item.id }}" data-activity-link>{{ item.title }}</a>
-                </h2>
-                <div class="luma-card-status">
-                  {% include "partials/activity_status.peb" %}
-                </div>
-              </div>
-
-              <div class="luma-meta-line">
-                {% set avatar = item.clubAvatar %}
-                {% include "partials/club_avatar.peb" %}
-                <span>{{ item.clubName }}</span>
-              </div>
-
-              <div class="luma-card-time">
-                <span class="luma-time-label">{{ icon("alarm") }} {{ item.startHhMm }}</span>
-              </div>
-              <div class="luma-meta-line venue-line">
-                {{ icon("mapPin") }} <span>{{ item.location }}</span>
-              </div>
-            </div>
-            <a href="/activities/{{ item.id }}" tabindex="-1" aria-hidden="true">
-              <img class="luma-cover" src="{{ item.coverPath }}" alt="{{ item.title }}" loading="lazy" />
-            </a>
-          </article>
+          {% include "partials/activity_card.peb" %}
           {% endfor %}
         </div>
       </div>
@@ -127,6 +100,7 @@
     </div>
     {% endif %}
 
+    {% if not auth.isClubOfficerView %}
     <div class="rail-panel">
       <div class="rail-heading">
         <span>{{ ui.recruitingHeading }}</span>
@@ -145,6 +119,7 @@
       </div>
       {% endfor %}
     </div>
+    {% endif %}
   </aside>
 </div>
 {% endblock %}

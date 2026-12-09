@@ -9,6 +9,8 @@ repositories:
 
 settings:
   jvm:
+    jdk:
+      version: 21
     mainClass: clubapp.server.ApplicationKt
   ktor: enabled
 

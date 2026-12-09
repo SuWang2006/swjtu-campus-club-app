@@ -1,0 +1,109 @@
+✓ Compilation successful for 'domain' [jvm]
+Started DomainSpecsTest
+Started ActivityLifecycle derives exact public sub-states from injectable clock and seat count
+Passed ActivityLifecycle derives exact public sub-states from injectable clock and seat count
+Started ScheduleConflictDetector catches overlapping intervals and ignores touching boundaries
+Passed ScheduleConflictDetector catches overlapping intervals and ignores touching boundaries
+Started EligibilityEvaluator enforces campus, year of study, and society membership
+Passed EligibilityEvaluator enforces campus, year of study, and society membership
+Started PasswordHasher hashes with random salt and verifies in constant time
+Passed PasswordHasher hashes with random salt and verifies in constant time
+Started SafeCsvCodec prepends UTF-8 BOM and neutralizes spreadsheet formula injection
+Passed SafeCsvCodec prepends UTF-8 BOM and neutralizes spreadsheet formula injection
+Started QrCodeSvg and CalendarIcsCodec emit valid vector QR and RFC-5545 VALARM payloads
+Passed QrCodeSvg and CalendarIcsCodec emit valid vector QR and RFC-5545 VALARM payloads
+Completed DomainSpecsTest
+
+Test run finished after 332 ms
+[         5 containers found      ]
+[         0 containers skipped    ]
+[         5 containers started    ]
+[         0 containers aborted    ]
+[         5 containers successful ]
+[         0 containers failed     ]
+[         6 tests found           ]
+[         0 tests skipped         ]
+[         6 tests started         ]
+[         0 tests aborted         ]
+[         6 tests successful      ]
+[         0 tests failed          ]
+
+✓ Compilation successful for 'server' [jvm]
+✓ Compilation successful for 'server' [jvm tests]
+Started ApplicationAndConcurrencyTest
+Started Approving an activity stores its translation together with publication
+22:07:27.779 [DefaultDispatcher-worker-1] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:28.053 [DefaultDispatcher-worker-1] INFO  io.ktor.test - Application started in 0.293 seconds.
+22:07:28.054 [DefaultDispatcher-worker-3 @coroutine#16] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:28.054 [DefaultDispatcher-worker-3 @coroutine#16] INFO  io.ktor.test - Responding at https://localhost:443
+Passed Approving an activity stores its translation together with publication
+Started Safe 2-step QR flow: unauthenticated GET /r/{code} redirects through SSO and never mutates on GET
+22:07:28.109 [DefaultDispatcher-worker-2 @call-context#23] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:28.180 [DefaultDispatcher-worker-2 @call-context#23] INFO  io.ktor.test - Application started in 0.071 seconds.
+22:07:28.180 [DefaultDispatcher-worker-3 @coroutine#25] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:28.180 [DefaultDispatcher-worker-3 @coroutine#25] INFO  io.ktor.test - Responding at https://localhost:443
+Passed Safe 2-step QR flow: unauthenticated GET /r/{code} redirects through SSO and never mutates on GET
+Started Concurrency stress test (NF-02) & FIFO waitlist auto-promotion (REG-03 / MGMT-02): 200 coroutines vs 50 seats
+22:07:28.342 [DefaultDispatcher-worker-5] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:28.391 [DefaultDispatcher-worker-5] INFO  io.ktor.test - Application started in 0.049 seconds.
+22:07:28.391 [DefaultDispatcher-worker-7 @coroutine#47] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:28.391 [DefaultDispatcher-worker-7 @coroutine#47] INFO  io.ktor.test - Responding at https://localhost:443
+Passed Concurrency stress test (NF-02) & FIFO waitlist auto-promotion (REG-03 / MGMT-02): 200 coroutines vs 50 seats
+Started RBAC boundaries, Teacher Review approval workflow, 108 SWJTU societies, and zero-CDN / zero-emoji UI hygiene
+22:07:28.590 [DefaultDispatcher-worker-1 @call-context#254] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:28.619 [DefaultDispatcher-worker-1 @call-context#254] INFO  io.ktor.test - Application started in 0.029 seconds.
+22:07:28.619 [DefaultDispatcher-worker-5 @coroutine#256] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:28.619 [DefaultDispatcher-worker-5 @coroutine#256] INFO  io.ktor.test - Responding at https://localhost:443
+Passed RBAC boundaries, Teacher Review approval workflow, 108 SWJTU societies, and zero-CDN / zero-emoji UI hygiene
+Started Organizer Studio (/manage), Poster (/poster), Notifications, Locale toggle, and UTF-8 BOM CSV export render cleanly
+22:07:28.786 [DefaultDispatcher-worker-4 @call-context#361] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:28.816 [DefaultDispatcher-worker-4 @call-context#361] INFO  io.ktor.test - Application started in 0.03 seconds.
+22:07:28.816 [DefaultDispatcher-worker-5 @coroutine#363] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:28.816 [DefaultDispatcher-worker-5 @coroutine#363] INFO  io.ktor.test - Responding at https://localhost:443
+Passed Organizer Studio (/manage), Poster (/poster), Notifications, Locale toggle, and UTF-8 BOM CSV export render cleanly
+Started Club participation, role handover and audited emergency takedown use normal Web routes
+22:07:28.860 [DefaultDispatcher-worker-4 @call-context#404] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:28.888 [DefaultDispatcher-worker-4 @call-context#404] INFO  io.ktor.test - Application started in 0.028 seconds.
+22:07:28.890 [DefaultDispatcher-worker-5 @coroutine#406] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:28.891 [DefaultDispatcher-worker-5 @coroutine#406] INFO  io.ktor.test - Responding at https://localhost:443
+Passed Club participation, role handover and audited emergency takedown use normal Web routes
+Started An electronic pass can be checked in once during its event and is included in the CSV
+22:07:28.989 [DefaultDispatcher-worker-2 @call-context#472] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:29.026 [DefaultDispatcher-worker-2 @call-context#472] INFO  io.ktor.test - Application started in 0.037 seconds.
+22:07:29.026 [DefaultDispatcher-worker-11 @coroutine#474] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:29.026 [DefaultDispatcher-worker-11 @coroutine#474] INFO  io.ktor.test - Responding at https://localhost:443
+Passed An electronic pass can be checked in once during its event and is included in the CSV
+Started Login role selection checks accounts and preserves a pending QR redirect
+22:07:29.067 [DefaultDispatcher-worker-4 @call-context#504] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:29.094 [DefaultDispatcher-worker-4 @call-context#504] INFO  io.ktor.test - Application started in 0.027 seconds.
+22:07:29.094 [DefaultDispatcher-worker-10 @coroutine#506] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:29.094 [DefaultDispatcher-worker-10 @coroutine#506] INFO  io.ktor.test - Responding at https://localhost:443
+Passed Login role selection checks accounts and preserves a pending QR redirect
+Started The demo administrator cannot sign in outside demo mode
+22:07:29.159 [DefaultDispatcher-worker-4 @call-context#537] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:29.182 [DefaultDispatcher-worker-4 @call-context#537] INFO  io.ktor.test - Application started in 0.023 seconds.
+22:07:29.182 [DefaultDispatcher-worker-2 @coroutine#539] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:29.182 [DefaultDispatcher-worker-2 @coroutine#539] INFO  io.ktor.test - Responding at https://localhost:443
+Passed The demo administrator cannot sign in outside demo mode
+Started Dialog registration and waitlist actions update the activity detail without success banners
+22:07:29.187 [DefaultDispatcher-worker-11 @call-context#551] INFO  io.ktor.test - No ktor.deployment.watch patterns specified, automatic reload is not active.
+22:07:29.212 [DefaultDispatcher-worker-11 @call-context#551] INFO  io.ktor.test - Application started in 0.025 seconds.
+22:07:29.212 [DefaultDispatcher-worker-8 @coroutine#553] INFO  io.ktor.test - Responding at http://localhost:80
+22:07:29.212 [DefaultDispatcher-worker-8 @coroutine#553] INFO  io.ktor.test - Responding at https://localhost:443
+Passed Dialog registration and waitlist actions update the activity detail without success banners
+Completed ApplicationAndConcurrencyTest
+
+Test run finished after 1685 ms
+[         5 containers found      ]
+[         0 containers skipped    ]
+[         5 containers started    ]
+[         0 containers aborted    ]
+[         5 containers successful ]
+[         0 containers failed     ]
+[        10 tests found           ]
+[         0 tests skipped         ]
+[        10 tests started         ]
+[         0 tests aborted         ]
+[        10 tests successful      ]
+[         0 tests failed          ]
+

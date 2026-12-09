@@ -31,10 +31,11 @@
       <span class="micro-tag club-rank club-rank-{{ profile.rankStyle }}">{{ profile.rankTag }}</span>
     </div>
   </header>
+{% include "partials/submission_error.peb" %}
   <p class="club-profile-description">{{ profile.desc }}</p>
 </section>
 
-{% if auth.canRegisterForActivities and (club.recruiting or applicationSubmitted) and not member %}
+{% if canApply and (club.recruiting or applicationSubmitted) and not member %}
 <section class="club-detail-section">
   <h2 id="club-application-title">{{ lang == 'zh' ? '申请加入 — 填写个人简介' : 'Apply to join — Write a short bio' }}</h2>
   {% if applicationSubmitted %}
@@ -87,7 +88,7 @@
     <label for="handover-from">{{ lang == 'zh' ? '现任负责人' : 'Current officer' }}</label>
     <select id="handover-from" class="text-input" name="from" required>
       {% for id in officers %}
-        {% if auth.isAdmin or currentUser.userId == id %}<option value="{{ id }}">{{ id }}</option>{% endif %}
+        {% if currentUser.userId == id %}<option value="{{ id }}">{{ id }}</option>{% endif %}
       {% endfor %}
     </select>
     <input type="hidden" name="role" value="OFFICER" />
@@ -95,19 +96,6 @@
     <input id="handover-to" class="text-input" name="studentId" maxlength="40" required />
     <button class="btn-outline" name="action" value="handover">{{ lang == 'zh' ? '交接负责人' : 'Transfer officer role' }}</button>
   </form>
-  {% if teachers is not empty %}
-  <form method="post" action="/clubs/{{ club.id }}/membership">
-    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-    <input type="hidden" name="role" value="TEACHER" />
-    <label for="teacher-from">{{ lang == 'zh' ? '现任指导老师' : 'Current assigned teacher' }}</label>
-    <select id="teacher-from" class="text-input" name="from" required>
-      {% for id in teachers %}<option value="{{ id }}">{{ id }}</option>{% endfor %}
-    </select>
-    <label for="teacher-to">{{ lang == 'zh' ? '接任老师账号' : 'New teacher account' }}</label>
-    <input id="teacher-to" class="text-input" name="studentId" maxlength="40" required />
-    <button class="btn-outline" name="action" value="handover">{{ lang == 'zh' ? '交接指导老师' : 'Transfer teacher role' }}</button>
-  </form>
-  {% endif %}
 </section>
 {% endif %}
 </div>

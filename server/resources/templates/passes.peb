@@ -4,6 +4,7 @@
 <header class="listing-intro">
   <h1 class="section-heading">{{ ui.navPasses }}</h1>
 </header>
+{% include "partials/submission_error.peb" %}
 
 {% if passes is empty %}
 <p class="registration-empty">{{ lang == 'zh' ? '暂未报名任何活动' : 'You haven’t registered for any activities yet' }}</p>

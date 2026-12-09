@@ -1,6 +1,11 @@
 #!/bin/sh
 set -e
-if [ -z "${JAVA_HOME:-}" ] && [ -d "$HOME/.local/opt/jdk-21" ]; then
-  export JAVA_HOME="$HOME/.local/opt/jdk-21"
+cd "$(dirname "$0")"
+if [ -z "${JAVA_HOME:-}" ]; then
+  if [ -x "$HOME/.local/opt/jdk-21/Contents/Home/bin/java" ]; then
+    export JAVA_HOME="$HOME/.local/opt/jdk-21/Contents/Home"
+  elif [ -x "$HOME/.local/opt/jdk-21/bin/java" ]; then
+    export JAVA_HOME="$HOME/.local/opt/jdk-21"
+  fi
 fi
-exec "$(dirname "$0")/kotlin" run -m server --jvm-args="--enable-native-access=ALL-UNNAMED" "$@"
+exec ./kotlin run -m server --jvm-args="--enable-native-access=ALL-UNNAMED" "$@"

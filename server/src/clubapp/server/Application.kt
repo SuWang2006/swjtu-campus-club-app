@@ -7,7 +7,6 @@ import io.ktor.server.pebble.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 import io.ktor.server.sessions.*
-import io.ktor.util.*
 import io.pebbletemplates.pebble.loader.ClasspathLoader
 import kotlinx.coroutines.*
 import java.net.URLDecoder
@@ -20,7 +19,7 @@ object AppSessionSerializer : SessionSerializer<AppSession> {
     private fun dec(s: String): String = URLDecoder.decode(s, StandardCharsets.UTF_8)
 
     override fun serialize(session: AppSession): String =
-        listOf(session.userId, session.lang, session.csrfToken, session.flash).joinToString("&") { enc(it) }
+        listOf(session.userId, session.lang, session.csrfToken, session.submissionError).joinToString("&") { enc(it) }
 
     override fun deserialize(text: String): AppSession {
         val p = text.split("&")
@@ -28,7 +27,7 @@ object AppSessionSerializer : SessionSerializer<AppSession> {
             userId = p.getOrNull(0)?.let(::dec).orEmpty(),
             lang = p.getOrNull(1)?.let(::dec)?.takeIf { it == "en" || it == "zh" } ?: "zh",
             csrfToken = p.getOrNull(2)?.let(::dec)?.takeIf { it.isNotBlank() } ?: AppSession.newCsrfToken(),
-            flash = p.getOrNull(3)?.let(::dec).orEmpty()
+            submissionError = p.getOrNull(3)?.let(::dec).orEmpty()
         )
     }
 }
@@ -66,10 +65,8 @@ fun Application.testModule(
 
 private fun Application.installAppPipeline(ctx: AppContext, startBackgroundWorker: Boolean) {
     if (ctx.devMode) CampusDatabase.ensureDemoAdministrator(ctx.db)
-    val secretSignKey = hex(
-        (System.getenv("SESSION_SECRET") ?: "6819b57a326945c1968f45236589a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2")
-            .take(64).padEnd(64, '0')
-    )
+    val secretSignKey = (System.getenv("SESSION_SECRET") ?: "6819b57a326945c1968f45236589a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2")
+        .take(64).padEnd(64, '0').hexToByteArray()
 
     install(Pebble) {
         loader(ClasspathLoader().apply {

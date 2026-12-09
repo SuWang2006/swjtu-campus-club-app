@@ -52,8 +52,7 @@ class AppContext(
         notiRepo = notiRepo,
         auditRepo = auditRepo,
         registrationService = registrationService,
-        clock = clock,
-        contentTranslator = contentTranslator
+        clock = clock
     )
 
     val reminderDispatcher = ReminderDispatcher(

@@ -1,3 +1,27 @@
-21:37:30.474 [main @coroutine#1] INFO  Application - SWJTU Club Pulse live -> http://localhost:8080  (LAN QR Base: http://192.168.110.33:8080)
-21:37:30.474 [main] INFO  Application - Application started in 0.356 seconds.
-21:37:30.567 [main] INFO  Application - Responding at http://0.0.0.0:8080
+00:16:59,532 |-INFO in ch.qos.logback.classic.LoggerContext[default] - Found logback-core version 1.5.38
+00:16:59,533 |-INFO in ch.qos.logback.classic.util.ContextInitializer@791d1f8b - No custom configurators were discovered as a service.
+00:16:59,533 |-INFO in ch.qos.logback.classic.util.ContextInitializer@791d1f8b - Trying to configure with ch.qos.logback.classic.util.DefaultJoranConfigurator
+00:16:59,533 |-INFO in ch.qos.logback.classic.util.ContextInitializer@791d1f8b - Constructed configurator of type class ch.qos.logback.classic.util.DefaultJoranConfigurator
+00:16:59,534 |-INFO in ch.qos.logback.classic.LoggerContext[default] - Could NOT find resource [logback-test.xml]
+00:16:59,534 |-INFO in ch.qos.logback.classic.LoggerContext[default] - Found resource [logback.xml] at [jar:nested:/Users/andrew2006/Desktop/swjtu-campus-club-app/build/tasks/_server_executableJarJvm/server-jvm-executable.jar/!BOOT-INF/classes/!/logback.xml]
+00:16:59,534 |-WARN in ch.qos.logback.classic.util.DefaultJoranConfigurator@2415fc55 - Resource [logback.xml] occurs multiple times on the classpath.
+00:16:59,534 |-WARN in ch.qos.logback.classic.util.DefaultJoranConfigurator@2415fc55 - Resource [logback.xml] occurs at [jar:nested:/Users/andrew2006/Desktop/swjtu-campus-club-app/build/tasks/_server_executableJarJvm/server-jvm-executable.jar/!BOOT-INF/lib/server-jvm.jar!/logback.xml]
+00:16:59,534 |-WARN in ch.qos.logback.classic.util.DefaultJoranConfigurator@2415fc55 - Resource [logback.xml] occurs at [jar:nested:/Users/andrew2006/Desktop/swjtu-campus-club-app/build/tasks/_server_executableJarJvm/server-jvm-executable.jar/!BOOT-INF/classes/!/logback.xml]
+00:16:59,568 |-INFO in ch.qos.logback.classic.model.processor.ConfigurationModelHandlerFull - Scan attribute not set or set to unrecognized value.
+00:16:59,570 |-INFO in ch.qos.logback.core.model.processor.AppenderModelHandler - Processing appender named [STDOUT]
+00:16:59,570 |-INFO in ch.qos.logback.core.model.processor.AppenderModelHandler - About to instantiate appender of type [ch.qos.logback.core.ConsoleAppender]
+00:16:59,572 |-INFO in ch.qos.logback.core.model.processor.ImplicitModelHandler - Assuming default type [ch.qos.logback.classic.encoder.PatternLayoutEncoder] for [encoder] property
+00:16:59,589 |-INFO in ch.qos.logback.core.ConsoleAppender[STDOUT] - NOTE: Writing to the console can be slow. Try to avoid logging to the 
+00:16:59,589 |-INFO in ch.qos.logback.core.ConsoleAppender[STDOUT] - console in production environments, especially in high volume systems.
+00:16:59,589 |-INFO in ch.qos.logback.core.ConsoleAppender[STDOUT] - See also https://logback.qos.ch/codes.html#slowConsole
+00:16:59,589 |-INFO in ch.qos.logback.classic.model.processor.LoggerModelHandler - Setting level of logger [Exposed] to WARN
+00:16:59,589 |-INFO in ch.qos.logback.classic.model.processor.RootLoggerModelHandler - Setting level of ROOT logger to INFO
+00:16:59,589 |-INFO in ch.qos.logback.core.model.processor.AppenderRefModelHandler - Attaching appender named [STDOUT] to Logger[ROOT]
+00:16:59,590 |-INFO in ch.qos.logback.core.model.processor.DefaultProcessor@14f232c4 - End of configuration.
+00:16:59,590 |-INFO in ch.qos.logback.classic.joran.JoranConfigurator@13bc8645 - Registering current configuration as safe fallback point
+00:16:59,592 |-INFO in ch.qos.logback.classic.util.ContextInitializer@791d1f8b - ch.qos.logback.classic.util.DefaultJoranConfigurator.configure() call lasted 57 milliseconds. ExecutionStatus=DO_NOT_INVOKE_NEXT_IF_ANY
+
+00:16:59.671 [main] INFO  Application - Autoreload is disabled because the development mode is off.
+00:16:59.924 [main] INFO  Application - SWJTU Club Pulse live -> http://localhost:8080  (LAN QR Base: http://192.168.110.33:8080)
+00:16:59.924 [main] INFO  Application - Application started in 0.319 seconds.
+00:16:59.995 [DefaultDispatcher-worker-1] INFO  Application - Responding at http://0.0.0.0:8080

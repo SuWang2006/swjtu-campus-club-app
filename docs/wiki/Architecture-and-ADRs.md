@@ -8,11 +8,11 @@
 
 **Consequence**: Compiler rules forbid Ktor route handlers from issuing ad-hoc SQL queries. Domain policies run in milliseconds without booting Netty or JDBC.
 
-## 2. Five Stored States Plus Pure Derived Sub-States (ADR-02)
+## 2. Stored Activity States and Display Status (ADR-02)
 
 **Context**: Persisting time-dependent states such as `RegistrationClosed` or `InProgress` requires background polling jobs that can drift out of sync with capacity changes or deadline extensions.
 
-**Decision**: Store only five canonical states (`DRAFT`, `PENDING_REVIEW`, `RETURNED`, `PUBLISHED`, `CANCELLED`). Compute `OPEN`, `FULL`, `CLOSED`, `IN_PROGRESS`, and `COMPLETED` purely on read via `ActivityLifecycle.deriveStatus(activity, confirmedCount, clock.instant())`.
+**Decision**: Store six states (`DRAFT`, `PENDING_REVIEW`, `RETURNED`, `PUBLISHED`, `CANCELLED`, `REMOVED`). Removed activities leave the public and review lists, while the database retains records needed for existing registrations and audit history. Compute `OPEN`, `FULL`, `CLOSED`, `IN_PROGRESS`, and `COMPLETED` purely on read via `ActivityLifecycle.deriveStatus(activity, confirmedCount, clock.instant())`.
 
 **Consequence**: Extending a deadline or expanding capacity updates the visible activity status on the very next read with zero cron lag. Deterministic unit tests verify every boundary second using `Clock.fixed(...)`.
 
@@ -28,7 +28,7 @@
 
 **Context**: Spec S14 notes that plain `txt/csv` storage is acceptable, while multi-role queries and 200-way concurrency benefit from indexed relational storage.
 
-**Decision**: Run H2 in embedded file mode (`data/campus_club.mv.db`) as the transactional source of truth and write UTF-8-BOM CSV snapshots (`data/csv_snapshots/activities.csv`, `registrations.csv`) via temporary files and `StandardCopyOption.ATOMIC_MOVE`.
+**Decision**: Run H2 in embedded file mode (`data/campus_club.mv.db`) as the transactional source of truth and write UTF-8-BOM CSV snapshots at startup and on a demo reset (`data/csv_snapshots/activities.csv`, `registrations.csv`) via temporary files and `StandardCopyOption.ATOMIC_MOVE`.
 
 **Consequence**: Assessors can inspect clean CSV tables directly on disk while the running application maintains full foreign-key integrity and ACID isolation.
 

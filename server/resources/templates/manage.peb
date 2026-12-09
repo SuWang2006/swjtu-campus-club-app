@@ -1,107 +1,120 @@
 {% extends "base.peb" %}
+{% block bodyClass %}listing-screen{% endblock %}
 
 {% block main %}
-<h1 class="section-heading workspace-heading">{{ ui.navManage }}</h1>
+<header class="listing-intro">
+  <h1>{{ lang == 'zh' ? '活动管理' : 'Activity Management' }}</h1>
+</header>
+{% if selectedManagementId is empty %}
+{% include "partials/submission_error.peb" %}
+{% endif %}
 
 <div class="luma-layout manage-grid poster-workspace">
-  <div>
+  <div class="manage-activity-list">
     {% if managedActivities is empty %}
       <p class="panel-card">{{ lang == 'zh' ? '暂无活动，可在发布表单中创建一项' : 'No activities yet. Create one using the form.' }}</p>
     {% endif %}
     {% for a in managedActivities %}
-    <article class="panel-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:14px">
-        <div style="display:flex;gap:12px;align-items:center">
-          <img src="{{ a.coverPath }}" alt="{{ a.title }}" style="width:48px;height:48px;border-radius:8px;object-fit:cover" />
-          <div>
-            <div style="font-weight:650;font-size:15px">
-              <a href="/activities/{{ a.id }}">{{ a.title }}</a>
-            </div>
-            <div style="font-size:12.5px;color:var(--ink-secondary)">{{ a.dateLabel }} · {{ a.location }}</div>
-          </div>
+    <article class="manage-activity-card" id="activity-{{ a.id }}">
+      <a href="/manage?selected={{ a.id }}" class="luma-card manage-activity-link" data-management-dialog="manage-{{ a.id }}"
+         aria-haspopup="dialog" aria-labelledby="list-title-{{ a.id }}" aria-describedby="list-count-{{ a.id }}">
+        <img class="manage-activity-cover" src="{{ a.coverPath }}" alt="" loading="lazy" />
+        <div class="manage-activity-summary">
+          <h2 class="luma-card-title" id="list-title-{{ a.id }}">{{ a.title }}</h2>
+          <div class="luma-meta-line">{{ icon("alarm") }} <span>{{ a.dateLabel }} · {{ a.startHhMm }}–{{ a.endHhMm }}</span></div>
+          <div class="luma-meta-line">{{ icon("mapPin") }} <span>{{ a.location }}</span></div>
         </div>
-        <div style="text-align:right">
-          <div class="mono" style="font-size:14.5px;font-weight:650">{{ a.confirmedCount }} / {{ a.capacity }}</div>
-          <div style="font-size:11.5px;color:var(--ink-tertiary)">
-            {% if a.waitlistedCount > 0 %}+{{ a.waitlistedCount }} waitlist{% else %}{{ a.storedState }}{% endif %}
-          </div>
+        <div class="manage-activity-count" id="list-count-{{ a.id }}">
+          <span class="mono">{{ a.confirmedCount }} / {{ a.capacity }}</span>
+          <span>{{ lang == 'zh' ? '报名人数' : 'Registered' }}</span>
+          {% if a.waitlistedCount > 0 %}
+          <span>{{ lang == 'zh' ? '候补' : 'Waitlisted' }} {{ a.waitlistedCount }}</span>
+          {% endif %}
         </div>
-      </div>
+      </a>
+    </article>
 
-      {% if a.returnReason is not empty %}
-      <div class="notice-bar" style="margin-top:10px">{{ a.returnReason }}</div>
+    <dialog class="management-dialog" id="manage-{{ a.id }}" aria-labelledby="manage-title-{{ a.id }}"
+            {% if selectedManagementId == a.id %}open data-open-management{% endif %}>
+      <header class="management-dialog-heading">
+        <h2 id="manage-title-{{ a.id }}">{{ a.title }}</h2>
+        <a href="/manage" class="management-dialog-close" aria-label="{{ lang == 'zh' ? '关闭管理' : 'Close management' }}">
+          {{ icon("close") }}
+        </a>
+      </header>
+      <div class="management-dialog-body">
+      <p class="management-dialog-summary">
+        {{ a.dateLabel }} · {{ a.startHhMm }}–{{ a.endHhMm }} · {{ a.location }}
+        {% if a.storedState == 'PENDING_REVIEW' %}
+          · {{ lang == 'zh' ? '待审核' : 'Pending review' }}
+        {% endif %}
+      </p>
+      {% if selectedManagementId == a.id %}
+      {% include "partials/submission_error.peb" %}
       {% endif %}
 
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--hairline);align-items:center">
-        {% if a.storedState == 'DRAFT' or a.storedState == 'RETURNED' %}
-        <details>
-          <summary>{{ lang == 'zh' ? '修改活动资料' : 'Edit activity details' }}</summary>
-          <form method="post" action="/manage/activities/{{ a.id }}/edit">
-            <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-            <label>{{ lang == 'zh' ? '标题' : 'Title' }}
-              <input class="text-input" name="title" maxlength="160" value="{{ a.title }}" required />
+      {% if a.returnReason is not empty %}
+      <aside class="management-review-advice">
+        <strong>{{ lang == 'zh' ? '修改建议' : 'Revision feedback' }}</strong>
+        <p>{{ a.returnReason }}</p>
+      </aside>
+      {% endif %}
+
+      {% set canSubmitChanges = a.storedState != 'CANCELLED' and a.derivedStatus != 'IN_PROGRESS' and a.derivedStatus != 'COMPLETED' %}
+      <section class="management-edit-section" aria-labelledby="edit-title-{{ a.id }}">
+        <h3 id="edit-title-{{ a.id }}">{{ lang == 'zh' ? '修改活动资料' : 'Edit activity details' }}</h3>
+        <form method="post" action="/manage/activities/{{ a.id }}/edit" class="management-edit-form">
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+          <fieldset class="poster-publish-form management-edit-fields" {% if not canSubmitChanges %}disabled{% endif %}>
+          <label class="poster-field">
+            <span class="field-label">{{ lang == 'zh' ? '活动名称' : 'Activity title' }}</span>
+            <input class="text-input" name="title" maxlength="100" value="{{ a.title }}" required />
+          </label>
+
+          <div class="poster-field-row">
+            <label class="poster-field">
+              <span class="field-label">{{ lang == 'zh' ? '具体地点' : 'Room or meeting point' }}</span>
+              <input class="text-input" name="location" maxlength="120" value="{{ a.location }}" required />
             </label>
-            <label>{{ lang == 'zh' ? '开始时间' : 'Start time' }} <input type="datetime-local" name="start" value="{{ a.draftStart }}" required /></label>
-            <label>{{ lang == 'zh' ? '结束时间' : 'End time' }} <input type="datetime-local" name="end" value="{{ a.draftEnd }}" required /></label>
-            <label>{{ lang == 'zh' ? '报名截止' : 'Registration deadline' }} <input type="datetime-local" name="deadline" value="{{ a.draftDeadline }}" required /></label>
-            <label>{{ lang == 'zh' ? '人数上限' : 'Capacity' }} <input type="number" name="capacity" min="1" max="5000" value="{{ a.capacity }}" required /></label>
-            <label>{{ lang == 'zh' ? '地点' : 'Venue' }}
-              <input class="text-input" name="location" maxlength="160" value="{{ a.location }}" required />
+            <label class="poster-field">
+              <span class="field-label">{{ lang == 'zh' ? '参与人数上限' : 'Maximum participants' }}</span>
+              <input class="text-input" type="number" name="capacity" min="1" max="5000" value="{{ a.capacity }}" required />
             </label>
-            <label>{{ lang == 'zh' ? '参与要求' : 'Requirements' }}
-              <input class="text-input" name="requirements" maxlength="500" value="{{ a.reqText }}" required />
-            </label>
-            <label>{{ lang == 'zh' ? '活动简介' : 'Activity description' }}
-              <textarea class="text-input" name="intro" maxlength="5000" required>{{ a.intro }}</textarea>
-            </label>
-            <button class="btn-outline">{{ lang == 'zh' ? '保存修改' : 'Save changes' }}</button>
-          </form>
-        </details>
-        <form method="post" action="/manage/activities/{{ a.id }}/submit" style="display:inline">
-          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-          <button type="submit" class="btn-outline">{{ ui.submitDraft }}</button>
-        </form>
-        {% endif %}
+          </div>
 
-        {% if a.storedState == 'PUBLISHED' %}
-        <form method="post" action="/manage/activities/{{ a.id }}/capacity" style="display:inline">
-          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-          <input type="hidden" name="delta" value="2" />
-          <button type="submit" class="btn-outline">{{ icon("plus") }} <span>{{ ui.bumpCap }}</span></button>
-        </form>
+          <div class="poster-field-row">
+            <div class="poster-field">
+              <label class="field-label" for="edit-start-{{ a.id }}">{{ lang == 'zh' ? '开始时间' : 'Start time' }}</label>
+              <div class="poster-date-field">
+                <input id="edit-start-{{ a.id }}" class="text-input" type="datetime-local" name="start" value="{{ a.draftStart }}" required />
+                <span class="poster-date-placeholder" aria-hidden="true">YYYY/MM/DD --:--</span>
+              </div>
+            </div>
+            <div class="poster-field">
+              <label class="field-label" for="edit-deadline-{{ a.id }}">{{ lang == 'zh' ? '报名截止时间' : 'Registration deadline' }}</label>
+              <div class="poster-date-field">
+                <input id="edit-deadline-{{ a.id }}" class="text-input" type="datetime-local" name="deadline" value="{{ a.draftDeadline }}" required />
+                <span class="poster-date-placeholder" aria-hidden="true">YYYY/MM/DD --:--</span>
+              </div>
+            </div>
+          </div>
 
-        <form method="post" action="/manage/activities/{{ a.id }}/deadline" style="display:inline">
-          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-          <button type="submit" class="btn-outline">{{ ui.extend48h }}</button>
+          <label class="poster-field">
+            <span class="field-label">{{ lang == 'zh' ? '参与学院要求' : 'Eligible schools' }}</span>
+            <input class="text-input" name="requirements" maxlength="500" value="{{ a.reqText }}" required />
+          </label>
+          <label class="poster-field">
+            <span class="field-label">{{ lang == 'zh' ? '活动简介' : 'Activity description' }}</span>
+            <textarea class="text-input" name="intro" rows="3" maxlength="5000" required>{{ a.intro }}</textarea>
+          </label>
+          {% if canSubmitChanges %}
+          <div class="management-edit-actions">
+            <button type="submit" name="action" value="submit" class="btn-solid">{{ ui.submitDraft }}</button>
+          </div>
+          {% endif %}
+          </fieldset>
         </form>
-
-        <form method="post" action="/manage/activities/{{ a.id }}/venue" style="display:inline-flex;gap:4px">
-          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-          <label for="loc-{{ a.id }}" class="sr-only">{{ ui.changeVenue }}</label>
-          <input id="loc-{{ a.id }}" name="newLocation" required class="search-field" style="width:140px;padding-left:10px" placeholder="{{ ui.changeVenue }}" />
-          <button type="submit" class="btn-outline">{{ ui.changeVenue }}</button>
-        </form>
-
-        <details>
-          <summary>{{ lang == 'zh' ? '调整活动时间' : 'Reschedule activity' }}</summary>
-          <form method="post" action="/manage/activities/{{ a.id }}/reschedule">
-            <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-            <label>{{ lang == 'zh' ? '开始时间' : 'Start time' }} <input type="datetime-local" name="start" required /></label>
-            <label>{{ lang == 'zh' ? '结束时间' : 'End time' }} <input type="datetime-local" name="end" required /></label>
-            <button class="btn-outline">{{ lang == 'zh' ? '保存并通知' : 'Save and notify' }}</button>
-          </form>
-        </details>
-        <a href="/activities/{{ a.id }}/poster" data-activity-poster class="btn-outline">{{ icon("qr") }} <span>{{ ui.posterBtn }}</span></a>
-        <a href="/manage/activities/{{ a.id }}/roster.csv" class="btn-outline">{{ icon("download") }} <span>{{ ui.exportCsv }}</span></a>
-        <a href="/manage?roster={{ a.id }}" class="btn-outline">{{ icon("users") }}</a>
-
-        <form method="post" action="/manage/activities/{{ a.id }}/cancel" style="display:inline-flex;gap:4px">
-          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-          <input type="hidden" name="reason" value="Organizer cancelled" />
-          <button type="submit" class="btn-outline" style="color:var(--red-ink)">{{ ui.cancelEvent }}</button>
-        </form>
-        {% endif %}
-      </div>
+      </section>
 
       {% if selectedRosterId is defined and selectedRosterId == a.id %}
       <form method="post" action="/manage/activities/{{ a.id }}/attendance">
@@ -127,75 +140,102 @@
         {% endfor %}
       </div>
       {% endif %}
-    </article>
+      </div>
+    </dialog>
     {% endfor %}
   </div>
 
+  {% if auth.isAdmin or publishingClub is not empty %}
   <aside class="panel-card poster-form-panel">
-    <h2 style="margin:0 0 12px;font-size:15px;font-weight:650">{{ ui.newActivity }}</h2>
-    <form method="post" action="/manage/activities" style="display:grid;gap:10px">
+    <h2 class="publish-heading-title poster-form-heading">
+      {{ ui.newActivity }}
+      {% if auth.isClubOfficerView %}
+      <span class="field-label" id="m-club">{{ publishingClub.name }}</span>
+      {% endif %}
+    </h2>
+    <form method="post" action="/manage/activities" class="poster-publish-form">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
 
-      <label for="m-club" class="field-label">{{ lang == 'zh' ? '发布社团' : 'Publishing club' }}</label>
-      <select id="m-club" name="clubId" class="text-input">
-        {% for c in managedClubs %}
-        <option value="{{ c.id }}">{{ c.name }}</option>
-        {% endfor %}
-      </select>
-
-      <label for="m-title" class="field-label">{{ lang == 'zh' ? '活动名称' : 'Activity title' }}</label>
-      <input id="m-title" name="title" required maxlength="100" class="text-input" placeholder="{{ lang == 'zh' ? '活动名称' : 'Title' }}" />
-
-      <label for="m-category" class="field-label">{{ lang == 'zh' ? '活动分类' : 'Activity category' }}</label>
-      <select id="m-category" name="category" class="text-input">
-        {% for category in categories %}
-          <option value="{{ category.name }}">{{ lang == 'zh' ? category.labelZh : category.labelEn }}</option>
-        {% endfor %}
-      </select>
-
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <label for="m-zone" class="sr-only">Building</label>
-        <select id="m-zone" name="zoneId" class="text-input">
-          {% for lm in landmarks %}
-          <option value="{{ lm.id }}">{{ lang == 'zh' ? lm.nameZh : lm.nameEn }}</option>
-          {% endfor %}
-        </select>
-        <label for="m-loc" class="sr-only">Room</label>
-        <input id="m-loc" name="location" required maxlength="120" class="text-input" placeholder="{{ lang == 'zh' ? '具体地点' : 'Venue & Room' }}" />
-      </div>
-
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <label for="m-cap" class="sr-only">Capacity</label>
-        <input id="m-cap" name="capacity" type="number" min="1" max="5000" value="45" required class="text-input" />
-        <label for="m-vibe" class="sr-only">Theme</label>
-        <select id="m-vibe" name="vibe" class="text-input">
-          {% for v in vibeOptions %}
-          <option value="{{ v.id }}">{{ lang == 'zh' ? v.nameZh : v.nameEn }}</option>
+      {% if auth.isAdmin %}
+      <div class="poster-field">
+        <label for="m-club" class="field-label">{{ lang == 'zh' ? '发布社团' : 'Publishing club' }}</label>
+        <select id="m-club" name="clubId" class="text-input" required>
+          {% for c in managedClubs %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
           {% endfor %}
         </select>
       </div>
+      {% endif %}
 
-      <fieldset class="poster-schedule">
-        <legend>{{ lang == 'zh' ? '活动日程 · 北京时间' : 'Event schedule · China Standard Time' }}</legend>
-        <label for="m-start">{{ lang == 'zh' ? '开始时间' : 'Start time' }}</label>
-        <input id="m-start" name="startTime" type="datetime-local" class="text-input" required />
-        <label for="m-end">{{ lang == 'zh' ? '结束时间' : 'End time' }}</label>
-        <input id="m-end" name="endTime" type="datetime-local" class="text-input" required />
-        <label for="m-deadline">{{ lang == 'zh' ? '报名截止' : 'Registration deadline' }}</label>
-        <input id="m-deadline" name="deadline" type="datetime-local" class="text-input" required />
-      </fieldset>
-
-      <label for="m-req" class="sr-only">Requirements</label>
-      <input id="m-req" name="requirements" required class="text-input" placeholder="{{ lang == 'zh' ? '参与要求' : 'Requirements' }}" value="{{ lang == 'zh' ? '全校学生' : 'All students' }}" />
-
-      <label for="m-intro" class="sr-only">Description</label>
-      <textarea id="m-intro" name="intro" rows="3" required class="text-input" placeholder="{{ lang == 'zh' ? '活动内容简介' : 'Description' }}"></textarea>
-
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <button type="submit" name="action" value="draft" class="btn-outline" style="justify-content:center">{{ ui.saveDraft }}</button>
-        <button type="submit" name="action" value="submit" class="btn-solid" style="background:var(--ink);color:var(--bg)">{{ ui.submitDraft }}</button>
+      <div class="poster-field">
+        <label for="m-title" class="field-label">{{ lang == 'zh' ? '活动名称' : 'Activity title' }}</label>
+        <input id="m-title" name="title" required maxlength="100" class="text-input" placeholder="{{ lang == 'zh' ? '请输入活动名称' : 'Enter the activity title' }}" />
       </div>
+
+      <div class="poster-field-row">
+        <div class="poster-field">
+          <label for="m-category" class="field-label">{{ lang == 'zh' ? '活动分类' : 'Activity category' }}</label>
+          <select id="m-category" name="category" class="text-input">
+            {% for category in categories %}
+            <option value="{{ category.name }}">{{ lang == 'zh' ? category.labelZh : category.labelEn }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="poster-field">
+          <label for="m-zone" class="field-label">{{ lang == 'zh' ? '场馆' : 'Venue' }}</label>
+          <select id="m-zone" name="zoneId" class="text-input">
+            {% for lm in landmarks %}
+            <option value="{{ lm.id }}">{{ lang == 'zh' ? lm.nameZh : lm.nameEn }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="poster-field-row">
+        <div class="poster-field">
+          <label for="m-loc" class="field-label">{{ lang == 'zh' ? '具体地点' : 'Room or meeting point' }}</label>
+          <input id="m-loc" name="location" required maxlength="120" class="text-input" placeholder="{{ lang == 'zh' ? '例：二楼研讨室' : 'e.g. Seminar Room, Level 2' }}" />
+        </div>
+        <div class="poster-field">
+          <label for="m-cap" class="field-label">{{ lang == 'zh' ? '参与人数上限' : 'Maximum participants' }}</label>
+          <input id="m-cap" name="capacity" type="number" min="1" max="5000" value="45" required class="text-input" />
+        </div>
+      </div>
+
+      <span id="m-date-format" class="sr-only">YYYY/MM/DD --:--</span>
+      <div class="poster-field">
+        <label for="m-start" class="field-label">{{ lang == 'zh' ? '开始时间' : 'Start time' }}</label>
+        <div class="poster-date-field">
+          <input id="m-start" name="startTime" type="datetime-local" class="text-input" aria-describedby="m-date-format" required />
+          <span class="poster-date-placeholder" aria-hidden="true">YYYY/MM/DD --:--</span>
+        </div>
+      </div>
+      <div class="poster-field">
+        <label for="m-deadline" class="field-label">{{ lang == 'zh' ? '报名截止时间' : 'Registration deadline' }}</label>
+        <div class="poster-date-field">
+          <input id="m-deadline" name="deadline" type="datetime-local" class="text-input" aria-describedby="m-date-format" required />
+          <span class="poster-date-placeholder" aria-hidden="true">YYYY/MM/DD --:--</span>
+        </div>
+      </div>
+
+      <div class="poster-field">
+        <label for="m-req" class="field-label">{{ lang == 'zh' ? '参与学院要求' : 'Eligible schools' }}</label>
+        <input id="m-req" name="requirements" maxlength="500" required class="text-input" value="{{ lang == 'zh' ? '全校学生' : 'All students' }}" />
+      </div>
+
+      <div class="poster-field">
+        <label for="m-intro" class="field-label">{{ lang == 'zh' ? '活动简介' : 'Activity description' }}</label>
+        <textarea id="m-intro" name="intro" rows="3" required maxlength="5000" class="text-input" placeholder="{{ lang == 'zh' ? '请输入活动简介' : 'Enter the activity description' }}"></textarea>
+      </div>
+
+      <button type="submit" name="action" value="submit" class="btn-solid" style="background:var(--ink);color:var(--bg)">{{ ui.submitDraft }}</button>
     </form>
   </aside>
+  {% endif %}
 </div>
+{% endblock %}
+
+
+{% block scripts %}
+<script src="/js/activity-management.js?v=2" defer></script>
 {% endblock %}

@@ -60,8 +60,7 @@ data class ActivityCardVm(
     val ineligReason: String,
     val intro: String,
     val reqText: String,
-    val returnReason: String?,
-    val vibe: VibeTheme
+    val returnReason: String?
 )
 
 data class DateGroupVm(
@@ -185,7 +184,7 @@ fun Application.configureRoutes(ctx: AppContext) {
             call.sessions.set(sess.copy(userId = targetUser, csrfToken = AppSession.newCsrfToken()))
             val dest = when (targetUser) {
                 "T-00891" -> "/review"
-                "2023110418" -> "/manage"
+                CampusDatabase.DEMO_ACM_ACCOUNT_ID -> "/manage"
                 else -> "/"
             }
             call.respondRedirect(dest, permanent = false)
@@ -203,8 +202,6 @@ fun Application.configureRoutes(ctx: AppContext) {
             }
             CampusDatabase.resetSeedData(ctx.db, ctx.snapshotDir)
             CampusDatabase.ensureDemoAdministrator(ctx.db)
-            val sess = call.currentSession()
-            call.sessions.set(sess.copy(flash = if (sess.lang == "zh") "演示数据已重置" else "Demo dataset reset"))
             call.respondRedirect("/", permanent = false)
         }
 
@@ -315,13 +312,15 @@ fun Application.configureRoutes(ctx: AppContext) {
                 val myConfirmedActs = myRegs.filter { it.status == RegistrationStatus.REGISTERED }
                     .mapNotNull { ctx.activityRepo.findById(it.activityId) }
 
-                val allPub = ctx.activityRepo.findAllPublishedAndCancelled()
-                val zoneCounts = allPub
+                val visibleActivities = ctx.activityRepo.findAllPublishedAndCancelled().filter {
+                    it.clubId in clubsById && (!auth.isClubOfficerView || it.clubId in auth.officerClubIds)
+                }
+                val zoneCounts = visibleActivities
                     .filter { it.storedState == StoredActivityState.PUBLISHED }
                     .groupingBy { it.zoneId }
                     .eachCount()
 
-                val (upcoming, started) = allPub.partition { it.startTime >= now }
+                val (upcoming, started) = visibleActivities.partition { it.startTime >= now }
                 val orderedActivities = upcoming.sortedBy { it.startTime } +
                     started.sortedByDescending { it.startTime }
                 val followedClubs = ctx.clubParticipation.followedClubs(auth.user.userId)
@@ -343,12 +342,11 @@ fun Application.configureRoutes(ctx: AppContext) {
                         DateGroupVm(k.first, k.second, items.sortedByDescending { it.second }.map { it.first })
                     }
 
-                val recruitingNews = ctx.newsRepo.findRecent(limit = 30).filter { it.isRecruitment }.map { it.clubId }.toSet()
-                val recruitingClubs = clubsById.values
-                    .filter { it.recruiting || it.id in recruitingNews }
-                    .sortedByDescending { it.id in recruitingNews }
-                    .take(5)
-                    .toClubViews(lang, ctx)
+                val recruitingClubs = if (auth.isClubOfficerView) emptyList() else {
+                    val recruitingNews = ctx.newsRepo.findRecent(limit = 30).filter { it.isRecruitment }.map { it.clubId }.toSet()
+                    clubsById.values.filter { it.recruiting || it.id in recruitingNews }
+                        .sortedByDescending { it.id in recruitingNews }.take(5).toClubViews(lang, ctx)
+                }
 
                 val activeLandmark = CAMPUS_LANDMARKS.firstOrNull { it.id == zoneParam }
                 val landmarksJson = buildLandmarksJson(zoneCounts)
@@ -439,11 +437,16 @@ fun Application.configureRoutes(ctx: AppContext) {
             val recOnly = call.request.queryParameters["recruiting"] == "1"
 
             val data = ctx.txRunner.inTransaction {
-                val clubs = ctx.clubRepo.search(q, null, recOnly).toClubViews(lang, ctx)
+                val clubs = if (auth.isClubOfficerView) emptyList() else ctx.clubRepo.search(q, null, recOnly).toClubViews(lang, ctx)
                 val clubMap = ctx.clubRepo.findAllActive().associateBy { it.id }
-                val news = ctx.newsRepo.findRecent(limit = 20).map { n ->
+                val announcementClub = auth.officerClubIds.singleOrNull()?.let(clubMap::get)
+                val posts = if (auth.isClubOfficerView) {
+                    announcementClub?.let { ctx.newsRepo.findRecent(clubId = it.id, limit = 20) }.orEmpty()
+                } else ctx.newsRepo.findRecent(limit = 20)
+                val news = posts.map { n ->
                     val club = clubMap[n.clubId]
                     val linked = n.linkedActivityId?.let { ctx.activityRepo.findById(it) }
+                        ?.takeIf { it.storedState == StoredActivityState.PUBLISHED }
                     NewsVm(
                         id = n.id,
                         clubName = club?.displayName(lang) ?: n.clubId,
@@ -455,8 +458,7 @@ fun Application.configureRoutes(ctx: AppContext) {
                         linkedActivityTitle = linked?.displayTitle(lang)
                     )
                 }
-                val managedClubs = auth.officerClubIds.mapNotNull { clubMap[it]?.toVm(lang) }
-                Triple(clubs, news, managedClubs)
+                Triple(clubs, news, announcementClub?.displayName(lang))
             }
             call.respondPage(
                 ctx,
@@ -466,7 +468,7 @@ fun Application.configureRoutes(ctx: AppContext) {
                     "clubs" to data.first,
                     "totalClubs" to data.first.size,
                     "newsList" to data.second,
-                    "managedClubs" to data.third,
+                    "announcementClubName" to data.third,
                     "searchQuery" to q.orEmpty(),
                     "searchQueryEncoded" to q.orEmpty().encodeURLParameter(),
                     "recruitingOnly" to recOnly
@@ -478,7 +480,8 @@ fun Application.configureRoutes(ctx: AppContext) {
             val auth = call.requireSignedIn(ctx) ?: return@get
             val lang = call.currentSession().lang
             val id = call.parameters["id"].orEmpty()
-            val canManage = auth.canManageClub(id)
+            val canManage = !auth.isAdmin && auth.canManageClub(id)
+            val canApply = !auth.isAdmin && auth.canRegisterForActivities
             val model = ctx.txRunner.inTransaction {
                 val club = ctx.clubRepo.findById(id) ?: return@inTransaction null
                 val participation = ctx.clubParticipation
@@ -488,12 +491,12 @@ fun Application.configureRoutes(ctx: AppContext) {
                     "descriptionZh" to club.displayDesc("zh"),
                     "descriptionEn" to club.displayDesc("en"),
                     "following" to (id in participation.followedClubs(auth.user.userId)),
-                    "applicationSubmitted" to participation.hasPendingApplication(id, auth.user.userId),
+                    "canApply" to canApply,
+                    "applicationSubmitted" to (canApply && participation.hasPendingApplication(id, auth.user.userId)),
                     "member" to (id in auth.memberClubIds),
                     "canManageClub" to canManage,
                     "applications" to if (canManage) participation.pending(id) else emptyList(),
-                    "officers" to if (canManage) participation.roleAssignments(id, "OFFICER") else emptyList(),
-                    "teachers" to if (auth.isAdmin) participation.roleAssignments(id, "TEACHER") else emptyList()
+                    "officers" to if (canManage) participation.roleAssignments(id, "OFFICER") else emptyList()
                 )
             } ?: return@get call.respond(HttpStatusCode.NotFound)
             call.respondPage(ctx, "club_membership.peb", "clubs", model)
@@ -510,6 +513,9 @@ fun Application.configureRoutes(ctx: AppContext) {
                     val club = ctx.clubRepo.findById(id) ?: return@inTransaction MutationOutcome.NotFound
                     val currentAuth = ctx.userRepo.resolveRoleContext(auth.user.userId)
                         ?: return@inTransaction MutationOutcome.Forbidden
+                    if (currentAuth.isAdmin && action != "follow" && action != "unfollow") {
+                        return@inTransaction MutationOutcome.Forbidden
+                    }
                     val participation = ctx.clubParticipation
                     val actor = auth.user.userId
                     val student = params["studentId"].orEmpty().trim()
@@ -544,8 +550,7 @@ fun Application.configureRoutes(ctx: AppContext) {
                         "handover" -> {
                             val role = params["role"]
                             val from = params["from"].orEmpty()
-                            if (role != "OFFICER" && role != "TEACHER") return@inTransaction MutationOutcome.Forbidden
-                            if (!currentAuth.isAdmin && (role != "OFFICER" || from != actor || !currentAuth.canManageClub(id))) {
+                            if (role != "OFFICER" || from != actor || !currentAuth.canManageClub(id)) {
                                 return@inTransaction MutationOutcome.Forbidden
                             }
                             if (ctx.userRepo.findById(student) == null || !participation.handover(id, role, from, student)) {
@@ -563,7 +568,7 @@ fun Application.configureRoutes(ctx: AppContext) {
             if (outcome is MutationOutcome.Success && action in setOf("follow", "unfollow", "apply")) {
                 call.respondRedirect(destination, permanent = false)
             } else {
-                respondMutationRedirect(call, outcome, destination, "已保存", "Saved")
+                respondMutationRedirect(call, outcome, destination)
             }
         }
 
@@ -574,21 +579,20 @@ fun Application.configureRoutes(ctx: AppContext) {
                 call.respond(HttpStatusCode.Forbidden)
                 return@post
             }
-            val clubId = params["clubId"].orEmpty()
-            if (!auth.canManageClub(clubId)) {
-                call.respond(HttpStatusCode.Forbidden)
-                return@post
-            }
+            val clubId = auth.officerClubIds.singleOrNull() ?: return@post call.respond(HttpStatusCode.Forbidden)
+            if (params["clubId"]?.let { it != clubId } == true) return@post call.respond(HttpStatusCode.Forbidden)
             val title = params["title"]?.trim().orEmpty()
             val body = params["body"]?.trim().orEmpty()
             val activityCode = params["activityCode"].orEmpty().trim()
             val isRec = params["isRecruitment"] == "on"
             if (title.isNotBlank() && body.isNotBlank()) {
-                val (localizedTitle, localizedBody) = ctx.contentTranslator.localize(
-                    listOf(title.take(80), body.take(5000)), listOf(160, 5000)
-                )
+                val source = listOf(title.take(80), body.take(5000))
+                val (localizedTitle, localizedBody) = ctx.contentTranslator.localize(source, listOf(160, 5000))
                 val posted = ctx.locks.mutexFor("club:$clubId").withLock {
                     ctx.txRunner.inTransaction {
+                        if (ctx.userRepo.resolveRoleContext(auth.user.userId)?.officerClubIds?.singleOrNull() != clubId) {
+                            return@inTransaction null
+                        }
                         if (ctx.clubRepo.findById(clubId) == null) return@inTransaction false
                         val now = ctx.clock.instant()
                         val last = ctx.newsRepo.findRecent(clubId, limit = 1).firstOrNull()
@@ -614,11 +618,29 @@ fun Application.configureRoutes(ctx: AppContext) {
                         true
                     }
                 }
+                if (posted == null) return@post call.respond(HttpStatusCode.Forbidden)
                 if (!posted) {
                     val session = call.currentSession()
-                    call.sessions.set(session.copy(flash = if (session.lang == "zh") "请检查活动编号，或稍后再发布公告" else "Check the event code or wait before posting again"))
+                    call.sessions.set(session.copy(submissionError = if (session.lang == "zh") "请检查活动编号，或稍后再发布公告" else "Check the event code or wait before posting again"))
                 }
             }
+            call.respondRedirect("/clubs", permanent = false)
+        }
+
+        post("/clubs/news/{id}/delete") {
+            val auth = call.requireSignedIn(ctx) ?: return@post
+            if (!call.verifyCsrf(call.receiveParameters())) return@post call.respond(HttpStatusCode.Forbidden)
+            val clubId = auth.officerClubIds.singleOrNull() ?: return@post call.respond(HttpStatusCode.Forbidden)
+            val id = call.parameters["id"].orEmpty()
+            val deleted = ctx.locks.mutexFor("club:$clubId").withLock {
+                ctx.txRunner.inTransaction {
+                    if (ctx.userRepo.resolveRoleContext(auth.user.userId)?.officerClubIds?.singleOrNull() != clubId) {
+                        return@inTransaction null
+                    }
+                    ctx.newsRepo.delete(id, clubId)
+                }
+            } ?: return@post call.respond(HttpStatusCode.Forbidden)
+            if (!deleted) return@post call.respond(HttpStatusCode.NotFound)
             call.respondRedirect("/clubs", permanent = false)
         }
 
@@ -703,7 +725,7 @@ fun Application.configureRoutes(ctx: AppContext) {
 
             val session = call.currentSession()
             if (res is MutationOutcome.ValidationFailed) {
-                call.sessions.set(session.copy(flash = if (session.lang == "zh") res.messageZh else res.messageEn))
+                call.sessions.set(session.copy(submissionError = if (session.lang == "zh") res.messageZh else res.messageEn))
             }
             val activityId = if (fromDetail) {
                 ctx.txRunner.inTransaction { ctx.regRepo.findById(regId)?.activityId }
@@ -790,7 +812,7 @@ fun Application.configureRoutes(ctx: AppContext) {
                 val now = ctx.clock.instant()
                 val clubMap = ctx.clubRepo.findAllActive().associateBy { it.id }
                 val managedIds = if (auth.isAdmin) clubMap.keys else auth.officerClubIds
-                val acts = ctx.activityRepo.findByClubIds(managedIds).mapNotNull { act ->
+                val acts = ctx.activityRepo.findByClubIds(managedIds).filter { it.storedState != StoredActivityState.REMOVED }.mapNotNull { act ->
                     val club = clubMap[act.clubId] ?: return@mapNotNull null
                     buildActivityVm(ctx, act, club, auth, emptyList(), emptyList(), lang, now)
                 }
@@ -817,7 +839,9 @@ fun Application.configureRoutes(ctx: AppContext) {
                     "managedClubs" to data.second,
                     "rosterList" to data.third,
                     "selectedRosterId" to selectedRosterId,
-                    "vibeOptions" to VibeTheme.entries,
+                    "selectedManagementId" to (selectedRosterId ?: call.request.queryParameters["selected"])
+                        ?.takeIf { id -> data.first.any { it.id == id } },
+                    "publishingClub" to data.second.singleOrNull(),
                     "categories" to ActivityCategory.entries,
                     "landmarks" to CAMPUS_LANDMARKS
                 )
@@ -831,49 +855,42 @@ fun Application.configureRoutes(ctx: AppContext) {
                 call.respond(HttpStatusCode.Forbidden)
                 return@post
             }
-            val clubId = params["clubId"].orEmpty()
-            if (!auth.canManageClub(clubId)) {
-                call.respond(HttpStatusCode.Forbidden)
-                return@post
-            }
+            val requestedClubId = params["clubId"]
+            val clubId = if (auth.isAdmin) requestedClubId?.takeIf { it.isNotBlank() }
+                else auth.officerClubIds.singleOrNull()?.takeIf { requestedClubId == null || requestedClubId == it }
+            if (clubId == null) return@post call.respond(HttpStatusCode.Forbidden)
             val saveAsDraft = params["action"] == "draft"
             val nowZoned = ctx.clock.instant().atZone(CAMPUS_ZONE)
             val start = parseLocalDateTimeOrDefault(params["startTime"], nowZoned.plusDays(7).withHour(19).withMinute(0).toLocalDateTime())
             val end = parseLocalDateTimeOrDefault(params["endTime"], start.plusHours(2))
             val deadline = parseLocalDateTimeOrDefault(params["deadline"], start.minusHours(12))
 
-            val res = ctx.activityService.createActivity(
-                auth,
-                ActivityService.CreateCommand(
-                    clubId = clubId,
-                    title = params["title"].orEmpty(),
-                    category = runCatching { ActivityCategory.valueOf(params["category"].orEmpty()) }.getOrDefault(ActivityCategory.TECH),
-                    vibe = VibeTheme.fromId(params["vibe"]),
-                    zoneId = params["zoneId"].orEmpty(),
-                    location = params["location"].orEmpty(),
-                    startTime = start.atZone(CAMPUS_ZONE).toInstant(),
-                    endTime = end.atZone(CAMPUS_ZONE).toInstant(),
-                    deadline = deadline.atZone(CAMPUS_ZONE).toInstant(),
-                    capacity = params["capacity"]?.toIntOrNull() ?: 45,
-                    requirements = params["requirements"].orEmpty(),
-                    intro = params["intro"].orEmpty(),
-                    saveAsDraft = saveAsDraft
-                )
+            val command = ActivityService.CreateCommand(
+                clubId = clubId,
+                title = params["title"].orEmpty(),
+                category = runCatching { ActivityCategory.valueOf(params["category"].orEmpty()) }.getOrDefault(ActivityCategory.TECH),
+                vibe = VibeTheme.fromId(params["vibe"]),
+                zoneId = params["zoneId"].orEmpty(),
+                location = params["location"].orEmpty(),
+                startTime = start.atZone(CAMPUS_ZONE).toInstant(),
+                endTime = end.atZone(CAMPUS_ZONE).toInstant(),
+                deadline = deadline.atZone(CAMPUS_ZONE).toInstant(),
+                capacity = params["capacity"]?.toIntOrNull() ?: 45,
+                requirements = params["requirements"].orEmpty(),
+                intro = params["intro"].orEmpty(),
+                saveAsDraft = saveAsDraft
             )
-            val s = call.currentSession()
-            res.fold(
-                onSuccess = { act ->
-                    val msg = if (s.lang == "zh") {
-                        if (saveAsDraft) "草稿已保存 · ${act.shortCode}" else "已送交审核 · ${act.shortCode}"
-                    } else {
-                        if (saveAsDraft) "Draft saved · ${act.shortCode}" else "Submitted · ${act.shortCode}"
-                    }
-                    call.sessions.set(s.copy(flash = msg))
-                },
-                onFailure = { err ->
-                    call.sessions.set(s.copy(flash = err.message ?: "Validation failed"))
+            val res = ctx.locks.mutexFor("club:$clubId").withLock {
+                val currentAuth = ctx.txRunner.inTransaction { ctx.userRepo.resolveRoleContext(auth.user.userId) }
+                if (currentAuth == null || (!currentAuth.isAdmin && currentAuth.officerClubIds.singleOrNull() != clubId)) {
+                    return@withLock null
                 }
-            )
+                ctx.activityService.createActivity(currentAuth, command)
+            } ?: return@post call.respond(HttpStatusCode.Forbidden)
+            res.onFailure { error ->
+                val session = call.currentSession()
+                call.sessions.set(session.copy(submissionError = error.message ?: "Validation failed"))
+            }
             call.respondRedirect("/manage", permanent = false)
         }
 
@@ -881,71 +898,78 @@ fun Application.configureRoutes(ctx: AppContext) {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
+            val id = call.parameters["id"].orEmpty()
             val start = parseLocalDateTimeOrDefault(params["start"], LocalDateTime.MIN)
-            val end = parseLocalDateTimeOrDefault(params["end"], LocalDateTime.MIN)
+            val end = params["end"]?.takeUnless(String::isBlank)?.let { parseLocalDateTimeOrDefault(it, LocalDateTime.MIN) }
             val deadline = parseLocalDateTimeOrDefault(params["deadline"], LocalDateTime.MIN)
-            val outcome = ctx.activityService.editDraft(auth, call.parameters["id"].orEmpty(),
+            val outcome = ctx.activityService.editDraft(auth, id,
                 params["title"].orEmpty().trim(), params["location"].orEmpty().trim(),
                 params["requirements"].orEmpty().trim(), params["intro"].orEmpty().trim(), call.currentSession().lang,
-                start.atZone(CAMPUS_ZONE).toInstant(), end.atZone(CAMPUS_ZONE).toInstant(),
-                deadline.atZone(CAMPUS_ZONE).toInstant(), params["capacity"]?.toIntOrNull() ?: 0)
-            respondMutationRedirect(call, outcome, "/manage", "已保存修改", "Changes saved")
+                start.atZone(CAMPUS_ZONE).toInstant(), end?.atZone(CAMPUS_ZONE)?.toInstant(),
+                deadline.atZone(CAMPUS_ZONE).toInstant(), params["capacity"]?.toIntOrNull() ?: 0,
+                submitForReview = params["action"] == "submit")
+            respondMutationRedirect(call, outcome, "/manage?selected=${id.encodeURLParameter()}")
         }
 
         post("/manage/activities/{id}/submit") {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
-            respondMutationRedirect(call, ctx.activityService.submitDraft(auth, call.parameters["id"].orEmpty()), "/manage", "已送审", "Submitted")
+            val id = call.parameters["id"].orEmpty()
+            respondMutationRedirect(call, ctx.activityService.submitDraft(auth, id), "/manage?selected=${id.encodeURLParameter()}")
         }
 
         post("/manage/activities/{id}/capacity") {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
+            val id = call.parameters["id"].orEmpty()
             val delta = params["delta"]?.toIntOrNull() ?: 2
-            val res = ctx.activityService.increaseCapacity(auth, call.parameters["id"].orEmpty(), delta)
-            val zhMsg = if (res is MutationOutcome.Success && res.promotedCount > 0) "已扩容 · 候补自动转正 ${res.promotedCount} 人" else "已扩充名额"
-            val enMsg = if (res is MutationOutcome.Success && res.promotedCount > 0) "Expanded · ${res.promotedCount} promoted" else "Seats added"
-            respondMutationRedirect(call, res, "/manage", zhMsg, enMsg)
+            val res = ctx.activityService.increaseCapacity(auth, id, delta)
+            respondMutationRedirect(call, res, "/manage?selected=${id.encodeURLParameter()}")
         }
 
         post("/manage/activities/{id}/deadline") {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
-            respondMutationRedirect(call, ctx.activityService.extendDeadlineHours(auth, call.parameters["id"].orEmpty(), 48), "/manage", "截止已顺延", "Deadline extended")
+            val id = call.parameters["id"].orEmpty()
+            respondMutationRedirect(call, ctx.activityService.extendDeadlineHours(auth, id, 48), "/manage?selected=${id.encodeURLParameter()}")
         }
 
         post("/manage/activities/{id}/venue") {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
+            val id = call.parameters["id"].orEmpty()
             val loc = params["newLocation"].orEmpty()
-            respondMutationRedirect(call, ctx.activityService.changeLocation(auth, call.parameters["id"].orEmpty(), loc), "/manage", "地点已更新并通知参与者", "Venue updated")
+            respondMutationRedirect(call, ctx.activityService.changeLocation(auth, id, loc), "/manage?selected=${id.encodeURLParameter()}")
         }
 
         post("/manage/activities/{id}/reschedule") {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
+            val id = call.parameters["id"].orEmpty()
             val start = runCatching { LocalDateTime.parse(params["start"].orEmpty()) }.getOrNull()
-            val end = runCatching { LocalDateTime.parse(params["end"].orEmpty()) }.getOrNull()
-            val outcome = if (start == null || end == null) {
+            val rawEnd = params["end"]?.takeUnless(String::isBlank)
+            val end = rawEnd?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+            val outcome = if (start == null || (rawEnd != null && end == null)) {
                 MutationOutcome.ValidationFailed("Enter valid start and end times", "请输入有效的开始和结束时间")
             } else {
-                ctx.activityService.rescheduleActivity(auth, call.parameters["id"].orEmpty(),
-                    start.atZone(CAMPUS_ZONE).toInstant(), end.atZone(CAMPUS_ZONE).toInstant())
+                ctx.activityService.rescheduleActivity(auth, id,
+                    start.atZone(CAMPUS_ZONE).toInstant(), end?.atZone(CAMPUS_ZONE)?.toInstant())
             }
-            respondMutationRedirect(call, outcome, "/manage", "时间已更新并通知参与者", "Schedule updated and participants notified")
+            respondMutationRedirect(call, outcome, "/manage?selected=${id.encodeURLParameter()}")
         }
 
         post("/manage/activities/{id}/cancel") {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
+            val id = call.parameters["id"].orEmpty()
             val reason = params["reason"].orEmpty()
-            respondMutationRedirect(call, ctx.activityService.cancelActivity(auth, call.parameters["id"].orEmpty(), reason), "/manage", "活动已取消", "Cancelled")
+            respondMutationRedirect(call, ctx.activityService.cancelActivity(auth, id, reason), "/manage?selected=${id.encodeURLParameter()}")
         }
 
         post("/manage/activities/{id}/theme") {
@@ -954,7 +978,7 @@ fun Application.configureRoutes(ctx: AppContext) {
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
             val id = call.parameters["id"].orEmpty()
             val vibe = VibeTheme.fromId(params["vibe"])
-            respondMutationRedirect(call, ctx.activityService.updateTheme(auth, id, vibe), "/activities/$id", "主题已更新", "Theme updated")
+            respondMutationRedirect(call, ctx.activityService.updateTheme(auth, id, vibe), "/activities/$id")
         }
 
         post("/manage/activities/{id}/attendance") {
@@ -985,11 +1009,13 @@ fun Application.configureRoutes(ctx: AppContext) {
             if (status == HttpStatusCode.Forbidden) return@post call.respond(status)
             val lang = call.currentSession().lang
             val message = when (status) {
-                HttpStatusCode.OK -> if (undo) "签到已撤销" to "Check-in removed" else "已签到" to "Checked in"
+                HttpStatusCode.OK -> null
                 HttpStatusCode.Conflict -> "仅活动进行期间可以签到" to "Check-in is available during the event"
                 else -> "未找到此活动的有效通行证" to "No valid pass found for this event"
             }
-            call.sessions.set(call.currentSession().copy(flash = if (lang == "zh") message.first else message.second))
+            if (message != null) {
+                call.sessions.set(call.currentSession().copy(submissionError = if (lang == "zh") message.first else message.second))
+            }
             call.respondRedirect("/manage?roster=$actId")
         }
 
@@ -1038,7 +1064,7 @@ fun Application.configureRoutes(ctx: AppContext) {
             val data = ctx.txRunner.inTransaction {
                 val now = ctx.clock.instant()
                 val clubMap = ctx.clubRepo.findAllActive().associateBy { it.id }
-                val assigned = if (auth.isAdmin) clubMap.keys else auth.assignedClubIds
+                val assigned = if (auth.isAdmin) clubMap.keys else auth.assignedClubIds.intersect(clubMap.keys)
                 val queue = if (showReviewed) emptyList() else ctx.activityRepo.findPendingByClubIds(assigned).mapNotNull { act ->
                     val club = clubMap[act.clubId] ?: return@mapNotNull null
                     buildActivityVm(ctx, act, club, auth, emptyList(), emptyList(), lang, now)
@@ -1046,13 +1072,9 @@ fun Application.configureRoutes(ctx: AppContext) {
                 val active = queue.firstOrNull { it.id == selectedId } ?: queue.firstOrNull()
                 val reviewed = if (!showReviewed) emptyList() else ctx.activityRepo.findByClubIds(assigned)
                     .filter { it.storedState in setOf(StoredActivityState.PUBLISHED, StoredActivityState.RETURNED, StoredActivityState.CANCELLED) }
-                    .map {
-                        mapOf(
-                            "id" to it.id,
-                            "title" to it.displayTitle(lang),
-                            "state" to it.storedState.name,
-                            "canTakeDown" to (it.storedState == StoredActivityState.PUBLISHED && it.endTime > now)
-                        )
+                    .mapNotNull { activity ->
+                        val club = clubMap[activity.clubId] ?: return@mapNotNull null
+                        buildActivityVm(ctx, activity, club, auth, emptyList(), emptyList(), lang, now)
                     }
                 Triple(queue, active, reviewed)
             }
@@ -1065,20 +1087,28 @@ fun Application.configureRoutes(ctx: AppContext) {
             )
         }
 
+        post("/review/{id}/remove") {
+            val auth = call.requireSignedIn(ctx) ?: return@post
+            if (!call.verifyCsrf(call.receiveParameters())) return@post call.respond(HttpStatusCode.Forbidden)
+            val outcome = ctx.activityService.cancelActivity(auth, call.parameters["id"].orEmpty(),
+                "审核人员已删除此活动。", remove = true)
+            respondMutationRedirect(call, outcome, "/review?status=reviewed")
+        }
+
         post("/review/{id}/takedown") {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
             val outcome = ctx.activityService.cancelActivity(auth, call.parameters["id"].orEmpty(),
                 params["reason"].orEmpty(), emergency = true)
-            respondMutationRedirect(call, outcome, "/review", "活动已紧急下架", "Activity taken down")
+            respondMutationRedirect(call, outcome, "/review")
         }
 
         post("/review/{id}/approve") {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
-            respondMutationRedirect(call, ctx.activityService.approve(auth, call.parameters["id"].orEmpty()), "/review", "已通过并签发二维码", "Approved & QR active")
+            respondMutationRedirect(call, ctx.activityService.approve(auth, call.parameters["id"].orEmpty()), "/review")
         }
 
         post("/review/{id}/return") {
@@ -1086,7 +1116,7 @@ fun Application.configureRoutes(ctx: AppContext) {
             val params = call.receiveParameters()
             if (!call.verifyCsrf(params)) return@post call.respond(HttpStatusCode.Forbidden)
             val reason = params["reason"].orEmpty()
-            respondMutationRedirect(call, ctx.activityService.returnForRevision(auth, call.parameters["id"].orEmpty(), reason), "/review", "已退回修改", "Returned")
+            respondMutationRedirect(call, ctx.activityService.returnForRevision(auth, call.parameters["id"].orEmpty(), reason), "/review")
         }
 
         // ------------------------------------------------------------------
@@ -1103,17 +1133,23 @@ fun Application.configureRoutes(ctx: AppContext) {
                         body = it.displayBody(lang),
                         timeShort = it.timeShort,
                         unread = it.unread,
-                        targetUrl = it.activityId?.let { id ->
-                            when (it.type) {
-                                "REVIEW_REQUESTED" -> "/review?selected=$id"
-                                "REVIEW_RETURNED" -> "/manage"
-                                else -> "/activities/$id"
-                            }
-                        }
+                        targetUrl = ctx.notificationTarget(it)
                     )
                 }
             }
             call.respondPage(ctx, "notifications.peb", "notifications", mapOf("notifications" to items))
+        }
+
+        post("/notifications/{id}/open") {
+            val auth = call.requireSignedIn(ctx) ?: return@post
+            if (!call.verifyCsrf(call.receiveParameters())) return@post call.respond(HttpStatusCode.Forbidden)
+            val id = call.parameters["id"].orEmpty()
+            val target = ctx.txRunner.inTransaction {
+                val notification = ctx.notiRepo.findByIdForRecipient(id, auth.user.userId) ?: return@inTransaction null
+                ctx.notiRepo.markRead(id, auth.user.userId)
+                ctx.notificationTarget(notification) ?: "/notifications"
+            } ?: return@post call.respond(HttpStatusCode.NotFound)
+            call.respondRedirect(target, permanent = false)
         }
 
         post("/notifications/read-all") {
@@ -1123,6 +1159,23 @@ fun Application.configureRoutes(ctx: AppContext) {
             ctx.txRunner.inTransaction { ctx.notiRepo.markAllRead(auth.user.userId) }
             call.respondRedirect("/notifications", permanent = false)
         }
+    }
+}
+
+private fun AppContext.notificationTarget(notification: NotificationItem): String? {
+    val id = notification.activityId ?: return null
+    val state = activityRepo.findById(id)?.storedState
+    return when (notification.type) {
+        "REVIEW_REQUESTED", "REVIEW_PENDING" -> when (state) {
+            StoredActivityState.PENDING_REVIEW -> "/review?selected=$id"
+            StoredActivityState.PUBLISHED, StoredActivityState.RETURNED, StoredActivityState.CANCELLED ->
+                "/review?status=reviewed#reviewed-$id"
+            else -> "/review"
+        }
+        "REVIEW_RETURNED" -> if (state == null || state == StoredActivityState.REMOVED) "/manage" else "/manage?selected=$id"
+        "REVIEW_UPDATE" -> if (state == StoredActivityState.PUBLISHED) "/activities/$id" else "/passes"
+        "CANCELLED" -> if (state == StoredActivityState.REMOVED) "/passes" else state?.let { "/activities/$id" }
+        else -> if (state == null || state == StoredActivityState.REMOVED) null else "/activities/$id"
     }
 }
 
@@ -1138,7 +1191,7 @@ private suspend fun renderActivityPage(
     val vm = ctx.txRunner.inTransaction {
         val now = ctx.clock.instant()
         val act = if (byShortCode) ctx.activityRepo.findByShortCode(key) else ctx.activityRepo.findById(key)
-        if (act == null) return@inTransaction null
+        if (act == null || act.storedState == StoredActivityState.REMOVED) return@inTransaction null
         val visible = act.storedState == StoredActivityState.PUBLISHED ||
             act.storedState == StoredActivityState.CANCELLED ||
             (!byShortCode && auth.canManageClub(act.clubId))
@@ -1147,7 +1200,11 @@ private suspend fun renderActivityPage(
         val myRegs = ctx.regRepo.findByStudent(auth.user.userId)
         val myConfirmed = myRegs.filter { it.status == RegistrationStatus.REGISTERED }
             .mapNotNull { ctx.activityRepo.findById(it.activityId) }
-        buildActivityVm(ctx, act, club, auth, myRegs, myConfirmed, lang, now) to auth.canManageClub(act.clubId)
+        Triple(
+            buildActivityVm(ctx, act, club, auth, myRegs, myConfirmed, lang, now),
+            auth.canManageClub(act.clubId),
+            act.storedState == StoredActivityState.PUBLISHED && auth.canReviewClub(act.clubId)
+        )
     }
     if (vm == null) {
         call.respond(HttpStatusCode.NotFound)
@@ -1160,8 +1217,8 @@ private suspend fun renderActivityPage(
         mapOf(
             "item" to vm.first,
             "canManageThis" to vm.second,
-            "qrMode" to qrMode,
-            "vibeOptions" to VibeTheme.entries
+            "canRemoveActivity" to vm.third,
+            "qrMode" to qrMode
         )
     )
 }
@@ -1189,12 +1246,7 @@ private suspend fun handleRegistrationPost(
     val outcome = ctx.registrationService.register(act.id, auth.user.userId)
     val sess = call.currentSession()
     val msg = when (outcome) {
-        is RegistrationOutcome.Confirmed ->
-            "${UiBundle.registrationStatusLabel(outcome.registration.status, sess.lang)} · ${outcome.registration.refCode}"
-        is RegistrationOutcome.Waitlisted ->
-            "${UiBundle.registrationStatusLabel(outcome.registration.status, sess.lang)} #${outcome.queuePosition}"
-        is RegistrationOutcome.AlreadyRegistered ->
-            "${UiBundle.registrationStatusLabel(outcome.existing.status, sess.lang)} · ${outcome.existing.refCode}"
+        is RegistrationOutcome.Confirmed, is RegistrationOutcome.Waitlisted, is RegistrationOutcome.AlreadyRegistered -> null
         is RegistrationOutcome.Ineligible ->
             if (sess.lang == "zh") outcome.reasonZh else outcome.reasonEn
         RegistrationOutcome.DeadlinePassed ->
@@ -1204,8 +1256,8 @@ private suspend fun handleRegistrationPost(
     }
     val returnToDialog = !byShortCode && params["presentation"] == "activity-dialog"
     val hasPass = outcome is RegistrationOutcome.Confirmed || outcome is RegistrationOutcome.Waitlisted
-    if (!returnToDialog || (!hasPass && outcome !is RegistrationOutcome.AlreadyRegistered)) {
-        call.sessions.set(sess.copy(flash = msg))
+    if (msg != null) {
+        call.sessions.set(sess.copy(submissionError = msg))
     }
     val dest = if (hasPass && !returnToDialog) "/passes" else "/activities/${act.id}"
     call.respondRedirect(dest, permanent = false)
@@ -1214,23 +1266,17 @@ private suspend fun handleRegistrationPost(
 private suspend fun respondMutationRedirect(
     call: ApplicationCall,
     outcome: MutationOutcome,
-    redirectPath: String,
-    okZh: String,
-    okEn: String
+    redirectPath: String
 ) {
     when (outcome) {
         MutationOutcome.Forbidden -> call.respond(HttpStatusCode.Forbidden)
         MutationOutcome.NotFound -> call.respond(HttpStatusCode.NotFound)
         is MutationOutcome.ValidationFailed -> {
             val s = call.currentSession()
-            call.sessions.set(s.copy(flash = if (s.lang == "zh") outcome.messageZh else outcome.messageEn))
+            call.sessions.set(s.copy(submissionError = if (s.lang == "zh") outcome.messageZh else outcome.messageEn))
             call.respondRedirect(redirectPath, permanent = false)
         }
-        is MutationOutcome.Success -> {
-            val s = call.currentSession()
-            call.sessions.set(s.copy(flash = if (s.lang == "zh") okZh else okEn))
-            call.respondRedirect(redirectPath, permanent = false)
-        }
+        is MutationOutcome.Success -> call.respondRedirect(redirectPath, permanent = false)
     }
 }
 
@@ -1295,8 +1341,7 @@ private fun buildActivityVm(
         ineligReason = if (lang == "zh") elig.reasonZh else elig.reasonEn,
         intro = act.displayIntro(lang),
         reqText = act.displayReq(lang),
-        returnReason = act.returnReason,
-        vibe = act.vibe
+        returnReason = act.returnReason
     )
 }
 

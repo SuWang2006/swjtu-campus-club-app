@@ -13,7 +13,8 @@ enum class StoredActivityState {
     PENDING_REVIEW,
     RETURNED,
     PUBLISHED,
-    CANCELLED
+    CANCELLED,
+    REMOVED
 }
 
 enum class DerivedActivityStatus {
@@ -88,6 +89,7 @@ data class UserRoleContext(
     val memberClubIds: Set<String>
 ) {
     val isOfficer: Boolean get() = officerClubIds.isNotEmpty()
+    val isClubOfficerView: Boolean get() = isOfficer && !isAdmin
     val isTeacher: Boolean get() = assignedClubIds.isNotEmpty()
     val isAdmin: Boolean get() = user.isAdmin
     val canRegisterForActivities: Boolean get() = isAdmin || (!isTeacher && user.yearOfStudy > 0)

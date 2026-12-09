@@ -3,6 +3,7 @@
 {% block bodyClass %}listing-screen clubs-screen{% endblock %}
 
 {% block main %}
+{% if not auth.isClubOfficerView %}
 <section class="listing-intro" aria-labelledby="clubs-title">
   <h1 id="clubs-title" class="section-heading">{{ lang == 'zh' ? '浏览社团' : 'Browse Clubs' }}</h1>
   <span class="listing-count">{% if lang == 'zh' %}{{ totalClubs }}个社团{% else %}{{ totalClubs }} {{ totalClubs == 1 ? 'club' : 'clubs' }}{% endif %}</span>
@@ -14,8 +15,11 @@
     <button class="listing-search-button" type="submit" aria-label="{{ lang == 'zh' ? '搜索社团' : 'Search clubs' }}">{{ icon("search") }}</button>
   </form>
 </section>
+{% endif %}
+{% include "partials/submission_error.peb" %}
 
-<div class="luma-layout clubs-grid">
+<div class="{{ auth.isClubOfficerView ? 'club-announcements-workspace' : 'luma-layout clubs-grid' }}">
+  {% if not auth.isClubOfficerView %}
   <div>
     {% for c in clubs %}
     <article class="panel-card club-card" data-club-card>
@@ -39,24 +43,26 @@
     </article>
     {% endfor %}
   </div>
+  {% endif %}
 
   <section class="club-announcements" aria-labelledby="club-announcements-title">
+    {% if auth.isClubOfficerView %}
+    <h1 id="club-announcements-title" class="club-announcements-heading">{{ lang == 'zh' ? '社团公告' : 'Club Announcements' }}</h1>
+    {% else %}
     <h2 id="club-announcements-title" class="club-announcements-heading">{{ lang == 'zh' ? '社团公告' : 'Club Announcements' }}</h2>
-    {% if managedClubs is not empty %}
+    {% endif %}
+    {% if auth.isClubOfficerView and announcementClubName is not empty %}
     <form method="post" action="/clubs/news" class="panel-card" style="display:grid;gap:10px;margin-bottom:16px">
       <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong style="font-size:14px">{{ ui.postNews }}</strong>
+      <div class="publish-heading">
+        <div class="publish-heading-title">
+          <strong style="font-size:14px">{{ ui.postNews }}</strong>
+          <span class="field-label" id="news-club">{{ announcementClubName }}</span>
+        </div>
         <label style="font-size:12.5px;display:inline-flex;align-items:center;gap:5px">
           <input type="checkbox" name="isRecruitment" checked /> {{ ui.recruitingBadge }}
         </label>
       </div>
-      <label for="news-club" class="sr-only">Club</label>
-      <select id="news-club" name="clubId" class="text-input">
-        {% for mc in managedClubs %}
-        <option value="{{ mc.id }}">{{ mc.name }}</option>
-        {% endfor %}
-      </select>
       <label for="news-title" class="sr-only">Title</label>
       <input id="news-title" name="title" required maxlength="80" class="text-input" placeholder="{{ lang == 'zh' ? '标题' : 'Title' }}" />
       <label for="news-body" class="sr-only">Body</label>
@@ -67,13 +73,28 @@
     </form>
     {% endif %}
 
+    {% if auth.isClubOfficerView %}
+      <h2 class="club-announcements-published-heading">{{ lang == 'zh' ? '已发布的社团公告' : 'Published Club Announcements' }}</h2>
+    {% endif %}
+    {% if auth.isClubOfficerView and newsList is empty %}
+      <p class="club-announcements-empty">{{ lang == 'zh' ? '暂未发布社团公告' : 'No club announcements yet' }}</p>
+    {% endif %}
     {% for n in newsList %}
     <article class="luma-card club-announcement">
-      <div class="mono" style="font-size:11.5px;color:var(--ink-tertiary);margin-bottom:4px">
-        {{ n.dateShort }} · {{ n.clubName }}
-        {% if n.isRecruitment %}<span class="micro-tag going" style="margin-left:6px">{{ ui.recruitingBadge }}</span>{% endif %}
+      <div class="club-announcement-meta">
+        <div class="mono" style="font-size:11.5px;color:var(--ink-tertiary)">
+          {{ n.dateShort }} · {{ n.clubName }}
+          {% if n.isRecruitment %}<span class="micro-tag going" style="margin-left:6px">{{ ui.recruitingBadge }}</span>{% endif %}
+        </div>
+        {% if auth.isClubOfficerView %}
+        <form method="post" action="/clubs/news/{{ n.id }}/delete" data-confirm="{{ lang == 'zh' ? '确定删除这条公告？' : 'Delete this announcement?' }}">
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+          <button type="submit" class="club-announcement-delete">{{ lang == 'zh' ? '删除' : 'Delete' }}</button>
+        </form>
+        {% endif %}
       </div>
-      <h2 style="margin:0 0 6px;font-size:16px;font-weight:650">{{ n.title }}</h2>
+      {% if auth.isClubOfficerView %}<h3 class="club-announcement-title">{{ n.title }}</h3>
+      {% else %}<h2 class="club-announcement-title">{{ n.title }}</h2>{% endif %}
       <p style="margin:0 0 12px;color:var(--ink-secondary);font-size:13.5px">{{ n.body }}</p>
       {% if n.linkedActivityId is not empty %}
       <a href="/activities/{{ n.linkedActivityId }}" class="btn-outline">

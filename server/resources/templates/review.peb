@@ -1,4 +1,5 @@
 {% extends "base.peb" %}
+{% block bodyClass %}listing-screen{% endblock %}
 
 {% block main %}
 <h1 class="sr-only">{{ ui.navReview }}</h1>
@@ -8,20 +9,26 @@
     <a href="/review?status=reviewed" class="seg-pill {{ showReviewed ? 'active' : '' }}" {% if showReviewed %}aria-current="page"{% endif %}>{{ lang == 'zh' ? '已审核活动' : 'Reviewed activities' }}</a>
   </div>
 </nav>
+{% include "partials/submission_error.peb" %}
 
-{% if not showReviewed %}
+{% if (showReviewed and reviewedActivities is empty) or (not showReviewed and reviewQueue is empty) %}
 <div class="review-split">
   <div>
-    {% if reviewQueue is empty %}
-    <div class="panel-card" style="color:var(--ink-secondary)">{{ lang == 'zh' ? '暂无待审核活动' : 'No activities awaiting review' }}</div>
-    {% else %}
+    <div class="panel-card" style="color:var(--ink-secondary)">
+      {% if showReviewed %}{{ lang == 'zh' ? '没有已审核的活动' : 'No reviewed activities' }}
+      {% else %}{{ lang == 'zh' ? '暂无待审核活动' : 'No activities awaiting review' }}{% endif %}
+    </div>
+  </div>
+</div>
+{% elseif not showReviewed %}
+<div class="review-split">
+  <div>
       {% for q in reviewQueue %}
       <a href="/review?selected={{ q.id }}" class="panel-card review-queue-item" {{ activeReview is defined and activeReview.id == q.id ? 'aria-current=true' : '' }}>
         <div style="font-weight:650;font-size:14.5px">{{ q.title }}</div>
         <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:3px">{{ q.clubName }} · {{ q.dateLabel }}</div>
       </a>
       {% endfor %}
-    {% endif %}
   </div>
 
   <div>
@@ -33,7 +40,7 @@
           <h2 style="margin:0 0 6px;font-size:20px;font-weight:650">{{ activeReview.title }}</h2>
           <div style="font-size:13px;color:var(--ink-secondary)">{{ activeReview.clubName }}</div>
           <div style="font-size:13px;color:var(--ink-secondary);margin-top:2px">
-            {{ activeReview.dateLabel }} {{ activeReview.startHhMm }}–{{ activeReview.endHhMm }} · {{ activeReview.location }} · {{ activeReview.capacity }}
+            {{ activeReview.dateLabel }} {{ activeReview.startHhMm }}–{{ activeReview.endHhMm }} · {{ activeReview.location }} · {{ activeReview.capacity }} {{ lang == 'zh' ? '名额' : (activeReview.capacity == 1 ? 'spot' : 'spots') }}
             <br />{{ lang == 'zh' ? '报名截止' : 'Registration deadline' }} {{ activeReview.deadlineFormatted }}
           </div>
           <div style="font-size:12.5px;color:var(--ink-tertiary);margin-top:2px">{{ activeReview.reqText }}</div>
@@ -46,7 +53,7 @@
         <form method="post" action="/review/{{ activeReview.id }}/approve">
           <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
           <button type="submit" class="btn-solid" style="background:var(--green-ink);color:#fff">
-            {{ icon("check") }} <span>{{ ui.approveBtn }}</span>
+            {{ ui.approveBtn }}
           </button>
         </form>
 
@@ -62,33 +69,13 @@
   </div>
 </div>
 {% else %}
-  {% if reviewedActivities is empty %}
-  <p>{{ lang == 'zh' ? '暂无已审核活动' : 'No reviewed activities' }}</p>
-  {% endif %}
-  {% for activity in reviewedActivities %}
-  <article class="panel-card">
-    <div>
-      {% if activity.state == 'RETURNED' %}
-        {{ activity.title }} <span class="micro-tag neutral">{{ lang == 'zh' ? '已退回' : 'Returned' }}</span>
-      {% elseif activity.state == 'CANCELLED' %}
-        <a href="/activities/{{ activity.id }}">{{ activity.title }}</a> <span class="micro-tag neutral">{{ ui.cancelledBadge }}</span>
-      {% else %}
-        <a href="/activities/{{ activity.id }}">{{ activity.title }}</a> <span class="micro-tag going">{{ lang == 'zh' ? '已通过' : 'Approved' }}</span>
-      {% endif %}
-    </div>
-    {% if activity.canTakeDown %}
-    <details>
-    <summary>{{ lang == 'zh' ? '紧急下架' : 'Emergency takedown' }}</summary>
-    <form method="post" action="/review/{{ activity.id }}/takedown">
-      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
-      <label>{{ lang == 'zh' ? '下架原因' : 'Takedown reason' }}
-        <input class="text-input" name="reason" minlength="2" maxlength="600" required />
-      </label>
-      <button class="btn-outline">{{ lang == 'zh' ? '紧急下架' : 'Emergency takedown' }}</button>
-    </form>
-    </details>
-    {% endif %}
-  </article>
+<div class="reviewed-activities-grid">
+  {% for reviewEntry in reviewedActivities %}
+  <div class="reviewed-activity" id="reviewed-{{ reviewEntry.id }}">
+    {% set item = reviewEntry %}
+    {% include "partials/activity_card.peb" %}
+  </div>
   {% endfor %}
+</div>
 {% endif %}
 {% endblock %}

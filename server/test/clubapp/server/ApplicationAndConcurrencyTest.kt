@@ -2,7 +2,6 @@ package clubapp.server
 
 import clubapp.domain.codec.PasswordHasher
 import clubapp.domain.model.*
-import clubapp.domain.port.ContentTranslator
 import clubapp.domain.service.ActivityService
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldHaveSize
@@ -27,16 +26,14 @@ import java.time.Instant
 @Suppress("unused")
 class ApplicationAndConcurrencyTest : FreeSpec({
 
-    "Approving an activity stores its translation together with publication" {
+    "Approving an activity publishes the original text without translation" {
         testApplication {
             lateinit var ctx: AppContext
-            val provider = System.getenv("TEST_LIBRETRANSLATE_URL")?.let(::LibreTranslate)
-                ?: ContentTranslator { texts, _, _ -> texts.map { "Campus photography" } }
-            application { ctx = testModule(contentTranslator = provider) }
+            application { ctx = testModule() }
             startApplication()
 
             val (officer, teacher) = ctx.txRunner.inTransaction {
-                ctx.userRepo.resolveRoleContext("2023110418")!! to ctx.userRepo.resolveRoleContext("T-00891")!!
+                ctx.userRepo.resolveRoleContext("ACM-001")!! to ctx.userRepo.resolveRoleContext("T-00891")!!
             }
             val now = ctx.clock.instant()
             val created = ctx.activityService.createActivity(officer, ActivityService.CreateCommand(
@@ -53,9 +50,8 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             val saved = ctx.txRunner.inTransaction { ctx.activityRepo.findById(created.id)!! }
             saved.storedState shouldBe StoredActivityState.PUBLISHED
             saved.displayTitle("zh") shouldBe "校园摄影活动"
-            saved.displayTitle("en") shouldNotBe saved.displayTitle("zh")
-            saved.introEn shouldNotBe saved.introZh
-            saved.requirementTextEn shouldNotBe saved.requirementTextZh
+            saved.displayTitle("en") shouldBe saved.displayTitle("zh")
+            saved.introEn shouldBe saved.introZh
         }
     }
 
@@ -85,7 +81,7 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             sanitizeReturnPath("https://evil.example/phish") shouldBe "/"
             sanitizeReturnPath("//evil.example") shouldBe "/"
 
-            // 3. Sign in as Year-2 SWJTU-Leeds student Lin Xiao (2024116952)
+            // 3. Sign in as the Year-2 SWJTU-Leeds demo student (2024116952).
             val loginPost = client.submitForm(
                 url = "/login",
                 formParameters = parameters {
@@ -175,7 +171,7 @@ class ApplicationAndConcurrencyTest : FreeSpec({
                         introZh = "并发压测",
                         returnReason = null,
                         cancelReason = null,
-                        createdBy = "2023110418",
+                        createdBy = "ACM-001",
                         createdAt = Instant.parse("2026-12-06T00:00:00Z")
                     )
                 )
@@ -216,8 +212,8 @@ class ApplicationAndConcurrencyTest : FreeSpec({
 
             val firstTwoWaitlisted = waitlistBefore.take(2).map { it.studentId }
 
-            // Officer (2023110418) expands capacity by +2 -> exact first 2 FIFO waitlisted students auto-promote
-            val officerAuth = ctx.txRunner.inTransaction { ctx.userRepo.resolveRoleContext("2023110418")!! }
+            // Officer (ACM-001) expands capacity by +2 -> exact first 2 FIFO waitlisted students auto-promote
+            val officerAuth = ctx.txRunner.inTransaction { ctx.userRepo.resolveRoleContext("ACM-001")!! }
             val promoRes = ctx.activityService.increaseCapacity(officerAuth, stressActId, delta = 2)
             promoRes shouldBe MutationOutcome.Success(promotedCount = 2)
 
@@ -307,11 +303,25 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             )
             val reviewHtml = teacherClient.get("/review").bodyAsText()
             reviewHtml shouldContain "新秀杯"
+            val pendingNotices = Jsoup.parse(teacherClient.get("/notifications").bodyAsText())
+            pendingNotices.select("[data-notification-unread=true] form[data-notification-target=/review?selected=act-pending-math]").shouldHaveSize(1)
             Jsoup.parse(reviewHtml).selectFirst(".listing-toolbar a[aria-current=page]")!!.text() shouldBe "待审核活动"
             val reviewedBefore = Jsoup.parse(teacherClient.get("/review?status=reviewed").bodyAsText())
             reviewedBefore.selectFirst(".listing-toolbar a[aria-current=page]")!!.text() shouldBe "已审核活动"
             reviewedBefore.select("a[href=/activities/act-pending-math]").shouldHaveSize(0)
             val teacherCsrf = extractCsrf(reviewHtml)
+            studentClient.submitForm("/notifications/noti-2/open", parameters {
+                append("_csrf", studentCsrf)
+            }).status shouldBe HttpStatusCode.NotFound
+            val openedNotice = teacherClient.submitForm("/notifications/noti-2/open", parameters {
+                append("_csrf", teacherCsrf)
+            })
+            openedNotice.status shouldBe HttpStatusCode.Found
+            openedNotice.headers[HttpHeaders.Location] shouldBe "/review?selected=act-pending-math"
+            Jsoup.parse(teacherClient.get("/notifications").bodyAsText())
+                .select("[data-notification-unread=false] form[action=/notifications/noti-2/open]").shouldHaveSize(1)
+            Jsoup.parse(studentClient.get("/notifications").bodyAsText())
+                .select("[data-notification-unread=true] form[action=/notifications/noti-1/open]").shouldHaveSize(1)
             val teacherHome = Jsoup.parse(teacherClient.get("/").bodyAsText())
             teacherHome.select(".nav-links a[href=/review]").shouldHaveSize(1)
             teacherHome.select(".nav-links a[href=/clubs]").shouldHaveSize(1)
@@ -328,7 +338,7 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             }).status shouldBe HttpStatusCode.Forbidden
             val teacherDetail = Jsoup.parse(teacherClient.get("/activities/act-acm-contest").bodyAsText())
             teacherDetail.select("form[data-activity-registration]").shouldHaveSize(0)
-            teacherDetail.selectFirst("button.sheet-review-status[disabled]")!!.text() shouldBe "已审核"
+            teacherDetail.selectFirst("form[action=/review/act-acm-contest/remove] .review-remove-status")!!.text() shouldBe "已审核"
             teacherHome.select("[data-activity-link][href=/activities/act-pending-math]").shouldHaveSize(0)
             teacherClient.get("/activities/act-pending-math").status shouldBe HttpStatusCode.NotFound
             teacherClient.get("/activities/act-pending-math/poster").status shouldBe HttpStatusCode.NotFound
@@ -346,7 +356,16 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             )
             approveResp.status shouldBe HttpStatusCode.Found
             val reviewedAfter = Jsoup.parse(teacherClient.get("/review?status=reviewed").bodyAsText())
-            reviewedAfter.select("a[href=/activities/act-pending-math]").shouldHaveSize(1)
+            reviewedAfter.select(".reviewed-activities-grid .luma-card a[data-activity-link][href=/activities/act-pending-math]").shouldHaveSize(1)
+            reviewedAfter.select(".flash-toast").shouldHaveSize(0)
+            reviewedAfter.select(".submission-error").shouldHaveSize(0)
+
+            teacherClient.submitForm("/review/act-pending-math/approve", parameters {
+                append("_csrf", teacherCsrf)
+            }).status shouldBe HttpStatusCode.Found
+            val rejectedReview = Jsoup.parse(teacherClient.get("/review").bodyAsText())
+            rejectedReview.selectFirst(".submission-error")!!.text() shouldBe "该活动已被处理"
+            rejectedReview.select(".flash-toast").shouldHaveSize(0)
 
             // Now student sees approved activity in discover stream and vector QR SVG resolves
             studentClient.get("/").bodyAsText() shouldContain "新秀杯"
@@ -358,12 +377,30 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             val qrResp = studentClient.get("/qr/MCM-5520.svg")
             qrResp.status shouldBe HttpStatusCode.OK
             qrResp.bodyAsText() shouldContain "<svg"
+
+            reviewedAfter.selectFirst("#reviewed-act-pending-math .luma-review-status")!!.text() shouldBe "已审核"
+            reviewedAfter.select("form[action=/review/act-pending-math/remove]").shouldHaveSize(0)
+            reviewedAfter.select("form[action$=/takedown]").shouldHaveSize(0)
+            val oldNotices = Jsoup.parse(teacherClient.get("/notifications").bodyAsText())
+            oldNotices.select("form[data-notification-target=/review?status=reviewed#reviewed-act-pending-math]").shouldHaveSize(1)
+            studentClient.submitForm("/review/act-pending-math/remove", parameters {
+                append("_csrf", studentCsrf)
+            }).status shouldBe HttpStatusCode.Forbidden
+            val removed = teacherClient.submitForm("/review/act-pending-math/remove", parameters {
+                append("_csrf", teacherCsrf)
+            })
+            removed.status shouldBe HttpStatusCode.Found
+            removed.headers[HttpHeaders.Location] shouldBe "/review?status=reviewed"
+            teacherClient.get("/review?status=reviewed").bodyAsText() shouldNotContain "act-pending-math"
+            studentClient.get("/").bodyAsText() shouldNotContain "act-pending-math"
+            studentClient.get("/activities/act-pending-math").status shouldBe HttpStatusCode.NotFound
         }
     }
 
     "Organizer Studio (/manage), Poster (/poster), Notifications, Locale toggle, and UTF-8 BOM CSV export render cleanly" {
         testApplication {
-            application { testModule() }
+            lateinit var ctx: AppContext
+            application { ctx = testModule() }
 
             val officerClient = createClient {
                 followRedirects = false
@@ -372,20 +409,128 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             officerClient.submitForm(
                 url = "/login",
                 formParameters = parameters {
-                    append("userId", "2023110418")
+                    append("userId", "ACM-001")
                     append("password", "swjtu123")
                     append("returnTo", "/manage")
                 }
             )
 
-            val manageResp = officerClient.get("/manage?roster=act-guitar-night")
+            val officerHome = Jsoup.parse(officerClient.get("/").bodyAsText())
+            officerHome.selectFirst("#discover-title")!!.text() shouldBe "社团活动"
+            officerHome.select(".luma-side-rail .rail-panel").shouldHaveSize(0)
+            officerHome.selectFirst(".account-name")!!.text() shouldBe "ACM 协会"
+            officerHome.selectFirst(".account-id")!!.text() shouldBe "社团编号 ACM-001"
+            officerHome.select(".account-menu .account-action").shouldHaveSize(1)
+            officerHome.select("[data-activity-link]").eachAttr("href") shouldBe listOf("/activities/act-acm-contest")
+            val officerActivity = Jsoup.parse(officerClient.get("/activities/act-acm-contest").bodyAsText())
+            officerActivity.selectFirst("a[href=/manage?selected=act-acm-contest]")!!.text() shouldBe "管理"
+            officerActivity.select("form[data-activity-registration]").shouldHaveSize(0)
+            officerActivity.select("form[action$=/theme]").shouldHaveSize(0)
+            val officerManageHtml = officerClient.get("/manage").bodyAsText()
+            val officerManage = Jsoup.parse(officerManageHtml)
+            officerManage.select("#activity-act-acm-contest").shouldHaveSize(1)
+            officerManage.selectFirst(".listing-intro h1")!!.text() shouldBe "活动管理"
+            val activityCard = officerManage.selectFirst("#activity-act-acm-contest")!!
+            activityCard.select(".manage-activity-summary > *").shouldHaveSize(3)
+            activityCard.select("img.manage-activity-cover").shouldHaveSize(1)
+            activityCard.select("form").shouldHaveSize(0)
+            val selectedManagement = Jsoup.parse(officerClient.get("/manage?selected=act-acm-contest").bodyAsText())
+            val publishedEditForm = selectedManagement.selectFirst("dialog#manage-act-acm-contest[open] form[action$=/edit]")!!
+            publishedEditForm.select("button[name=action]").eachAttr("value") shouldBe listOf("submit")
+            officerManage.selectFirst(".poster-form-heading #m-club")!!.text() shouldBe "ACM 协会"
+            officerManage.select(".poster-publish-form [name=clubId], .poster-publish-form [name=vibe]").shouldHaveSize(0)
+            val officerPublishForm = officerManage.selectFirst("form[action=/manage/activities]")!!
+            officerPublishForm.selectFirst("#m-title")!!.attr("placeholder") shouldBe "请输入活动名称"
+            officerPublishForm.selectFirst("#m-intro")!!.attr("placeholder") shouldBe "请输入活动简介"
+            officerPublishForm.selectFirst("label[for=m-req]")!!.text() shouldBe "参与学院要求"
+            officerPublishForm.selectFirst("#m-req")!!.attr("value") shouldBe "全校学生"
+            officerPublishForm.select(".poster-date-placeholder").eachText() shouldBe listOf("YYYY/MM/DD --:--", "YYYY/MM/DD --:--")
+            officerPublishForm.select("fieldset, button[value=draft]").shouldHaveSize(0)
+            val publishCsrf = extractCsrf(officerManageHtml)
+            officerClient.submitForm("/manage/activities", parameters {
+                append("_csrf", publishCsrf)
+                append("clubId", "club-math")
+            }).status shouldBe HttpStatusCode.Forbidden
+            officerClient.submitForm("/manage/activities", parameters {
+                append("_csrf", publishCsrf)
+                append("title", "ACM 固定社团发布测试")
+                append("location", "图书馆")
+                append("startTime", "2026-12-20T18:30")
+                append("deadline", "2026-12-20T17:00")
+                append("capacity", "24")
+                append("requirements", "全校学生")
+                append("intro", "测试活动")
+            }).status shouldBe HttpStatusCode.Found
+            ctx.txRunner.inTransaction {
+                val activity = ctx.activityRepo.findByClubIds(setOf("club-acm")).single { it.titleZh == "ACM 固定社团发布测试" }
+                activity.endTime shouldBe activity.startTime.plusSeconds(7200)
+                activity.capacity shouldBe 24
+            }
+            val registrationsBeforeEdit = ctx.txRunner.inTransaction { ctx.regRepo.countConfirmed("act-acm-contest") }
+            officerClient.submitForm("/manage/activities/act-acm-contest/edit", parameters {
+                append("_csrf", publishCsrf)
+                append("action", "submit")
+                append("title", "新生程序设计竞赛 · 修订")
+                append("location", "图书馆")
+                append("start", "2026-12-20T18:30")
+                append("deadline", "2026-12-20T17:00")
+                append("capacity", "45")
+                append("requirements", "全校学生")
+                append("intro", "修订后的竞赛介绍")
+            }).status shouldBe HttpStatusCode.Found
+            ctx.txRunner.inTransaction {
+                ctx.activityRepo.findById("act-acm-contest")!!.storedState shouldBe StoredActivityState.PENDING_REVIEW
+                ctx.regRepo.countConfirmed("act-acm-contest") shouldBe registrationsBeforeEdit
+            }
+
+            val adminClient = createClient {
+                followRedirects = false
+                install(HttpCookies)
+            }
+            adminClient.submitForm("/login", parameters {
+                append("userId", "A-DEMO")
+                append("password", "swjtu123")
+                append("role", "admin")
+            }).status shouldBe HttpStatusCode.Found
+
+            val adminActivities = Jsoup.parse(adminClient.get("/").bodyAsText())
+            adminActivities.select("[data-activity-link][href=/activities/act-pending-math]").shouldHaveSize(0)
+            adminActivities.select("[data-activity-link][href=/activities/act-acm-contest]").shouldHaveSize(0)
+            adminActivities.select("[data-activity-link][href=/activities/act-guitar-night]").shouldHaveSize(1)
+            adminActivities.select(".nav-links a[href=/review] .nav-badge").single().text() shouldBe "3"
+            adminClient.get("/notifications").bodyAsText() shouldContain "暂无通知"
+
+            val clubPath = "/clubs/club-acm/membership"
+            val adminClubPage = adminClient.get(clubPath).bodyAsText()
+            val adminClub = Jsoup.parse(adminClubPage)
+            adminClub.select(".club-detail-sheet form").shouldHaveSize(1)
+            adminClub.select(".club-detail-sheet button[value=follow]").shouldHaveSize(1)
+            val clubCsrf = extractCsrf(adminClubPage)
+            for (action in listOf("apply", "approve", "reject", "profile", "handover")) {
+                adminClient.submitForm(clubPath, parameters {
+                    append("_csrf", clubCsrf)
+                    append("action", action)
+                }).status shouldBe HttpStatusCode.Forbidden
+            }
+            adminClient.submitForm(clubPath, parameters {
+                append("_csrf", clubCsrf)
+                append("action", "follow")
+            }).status shouldBe HttpStatusCode.Found
+            Jsoup.parse(adminClient.get(clubPath).bodyAsText())
+                .select(".club-detail-sheet button[value=unfollow]").shouldHaveSize(1)
+            adminClient.submitForm(clubPath, parameters {
+                append("_csrf", clubCsrf)
+                append("action", "unfollow")
+            }).status shouldBe HttpStatusCode.Found
+
+            val manageResp = adminClient.get("/manage?roster=act-guitar-night")
             manageResp.status shouldBe HttpStatusCode.OK
             val manageHtml = manageResp.bodyAsText()
             manageHtml shouldContain "犀湖暮色不插电音乐会"
             manageHtml shouldContain "YYM-9A4C"
             val publishForm = Jsoup.parse(manageHtml).selectFirst("form[action=/manage/activities]")!!
             publishForm.select("input[type=datetime-local]").eachAttr("name") shouldBe
-                listOf("startTime", "endTime", "deadline")
+                listOf("startTime", "deadline")
             publishForm.select("select[name=category] option").eachAttr("value") shouldBe
                 ActivityCategory.entries.map { it.name }
 
@@ -396,7 +541,8 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             val notiResp = officerClient.get("/notifications")
             notiResp.status shouldBe HttpStatusCode.OK
 
-            val csvResp = officerClient.get("/manage/activities/act-guitar-night/roster.csv")
+            officerClient.get("/manage/activities/act-guitar-night/roster.csv").status shouldBe HttpStatusCode.Forbidden
+            val csvResp = adminClient.get("/manage/activities/act-guitar-night/roster.csv")
             csvResp.status shouldBe HttpStatusCode.OK
             val csvText = csvResp.bodyAsText()
             csvText shouldContain "\"RefCode\",\"StudentID\",\"Name\""
@@ -429,11 +575,12 @@ class ApplicationAndConcurrencyTest : FreeSpec({
                 client.submitForm("/login", parameters {
                     append("userId", user)
                     append("password", "swjtu123")
+                    if (user == "A-DEMO") append("role", "admin")
                 }).status shouldBe HttpStatusCode.Found
             }
 
             val student = signIn("2024116952")
-            val officer = signIn("2023110418")
+            val officer = signIn("ACM-001")
             val teacher = signIn("T-00891")
             val club = "/clubs/club-acm/membership"
             val studentPage = student.get(club)
@@ -466,10 +613,22 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             passCards.isNotEmpty() shouldBe true
             passCards.all { it.selectFirst("[data-club-avatar]") != null } shouldBe true
 
+            val officerClubs = Jsoup.parse(officer.get("/clubs").bodyAsText())
+            officerClubs.select(".clubs-grid").shouldHaveSize(0)
+            officerClubs.selectFirst("h1#club-announcements-title")!!.text() shouldBe "社团公告"
+            val postNews = officerClubs.selectFirst("form[action=/clubs/news]")!!
+            postNews.selectFirst("#news-club")!!.text() shouldBe "ACM 协会"
+            postNews.select("[name=clubId]").shouldHaveSize(0)
+            postNews.nextElementSibling()!!.text() shouldBe "已发布的社团公告"
+            officer.submitForm("/clubs/news", parameters {
+                append("_csrf", officerCsrf)
+                append("clubId", "club-math")
+                append("title", "Wrong club")
+                append("body", "Unauthorised announcement")
+            }).status shouldBe HttpStatusCode.Forbidden
             repeat(2) { attempt ->
                 officer.submitForm("/clubs/news", parameters {
                     append("_csrf", officerCsrf)
-                    append("clubId", "club-acm")
                     append("title", "Recruitment notice $attempt")
                     append("body", "Sign up for the published event.")
                     append("activityCode", "ACM-9041")
@@ -479,6 +638,18 @@ class ApplicationAndConcurrencyTest : FreeSpec({
                 val posted = ctx.newsRepo.findRecent("club-acm").filter { it.titleEn.startsWith("Recruitment notice") }
                 posted.map { it.linkedActivityId } shouldBe listOf("act-acm-contest")
             }
+            val notice = ctx.txRunner.inTransaction {
+                ctx.newsRepo.findRecent("club-acm").first { it.titleEn == "Recruitment notice 0" }
+            }
+            val deletePath = "/clubs/news/${notice.id}/delete"
+            val officerAnnouncements = Jsoup.parse(officer.get("/clubs").bodyAsText())
+            officerAnnouncements.select("form[action=$deletePath] button").shouldHaveSize(1)
+            val studentAnnouncements = Jsoup.parse(student.get("/clubs").bodyAsText())
+            studentAnnouncements.select(".clubs-grid h2#club-announcements-title").shouldHaveSize(1)
+            studentAnnouncements.select("form[action=$deletePath]").shouldHaveSize(0)
+            student.submitForm(deletePath, parameters { append("_csrf", studentCsrf) }).status shouldBe HttpStatusCode.Forbidden
+            officer.submitForm(deletePath, parameters { append("_csrf", officerCsrf) }).status shouldBe HttpStatusCode.Found
+            student.get("/clubs").bodyAsText() shouldNotContain "Recruitment notice 0"
             student.submitForm(club, parameters {
                 append("_csrf", studentCsrf)
                 append("action", "follow")
@@ -507,32 +678,46 @@ class ApplicationAndConcurrencyTest : FreeSpec({
                 append("_csrf", teacherCsrf)
                 append("reason", "Please update the venue and schedule")
             }).status shouldBe HttpStatusCode.Found
-            officer.submitForm("/manage/activities/act-pending-math/edit", parameters {
-                append("_csrf", officerCsrf)
+            val admin = signIn("A-DEMO")
+            val editPage = admin.get("/manage?selected=act-pending-math").bodyAsText()
+            val editDoc = Jsoup.parse(editPage)
+            editDoc.selectFirst("dialog[open] .management-review-advice strong")!!.text() shouldBe "修改建议"
+            Jsoup.parse(admin.get("/").bodyAsText()).select("[data-activity-link][href=/activities/act-pending-math]").shouldHaveSize(0)
+            student.get("/").bodyAsText() shouldNotContain "act-pending-math"
+            val editForm = editDoc.selectFirst("dialog[open] .management-edit-form")!!
+            editForm.select("button[name=action]").eachAttr("value") shouldBe listOf("submit")
+            editForm.select("input[type=datetime-local]").eachAttr("name") shouldBe listOf("start", "deadline")
+            val adminCsrf = extractCsrf(editPage)
+            val originalDuration = ctx.txRunner.inTransaction {
+                val activity = ctx.activityRepo.findById("act-pending-math")!!
+                java.time.Duration.between(activity.startTime, activity.endTime)
+            }
+            admin.submitForm("/manage/activities/act-pending-math/edit", parameters {
+                append("_csrf", adminCsrf)
+                append("action", "submit")
                 append("title", "建模挑战")
                 append("location", "Xipu Library")
                 append("requirements", "All students")
                 append("intro", "An introduction to modelling")
                 append("start", "2026-12-20T10:00")
-                append("end", "2026-12-20T12:00")
                 append("deadline", "2026-12-19T18:00")
                 append("capacity", "30")
-            }).status shouldBe HttpStatusCode.Found
-            officer.submitForm("/manage/activities/act-pending-math/submit", parameters {
-                append("_csrf", officerCsrf)
             }).status shouldBe HttpStatusCode.Found
             teacher.get("/notifications").bodyAsText() shouldContain "/review?selected=act-pending-math"
             ctx.txRunner.inTransaction {
                 val updated = ctx.activityRepo.findById("act-pending-math")!!
                 updated.locationZh shouldBe "Xipu Library"
+                updated.endTime shouldBe updated.startTime.plus(originalDuration)
                 updated.storedState shouldBe StoredActivityState.PENDING_REVIEW
             }
 
-            officer.submitForm("/manage/activities/act-acm-contest/reschedule", parameters {
+            val rescheduled = officer.submitForm("/manage/activities/act-acm-contest/reschedule", parameters {
                 append("_csrf", officerCsrf)
                 append("start", "2026-12-20T10:00")
                 append("end", "2026-12-20T12:00")
-            }).status shouldBe HttpStatusCode.Found
+            })
+            rescheduled.status shouldBe HttpStatusCode.Found
+            rescheduled.headers[HttpHeaders.Location] shouldBe "/manage?selected=act-acm-contest"
             ctx.txRunner.inTransaction {
                 ctx.activityRepo.findById("act-acm-contest")!!.startTime shouldBe Instant.parse("2026-12-20T02:00:00Z")
             }
@@ -541,12 +726,12 @@ class ApplicationAndConcurrencyTest : FreeSpec({
                 append("_csrf", officerCsrf)
                 append("action", "handover")
                 append("role", "OFFICER")
-                append("from", "2023110418")
+                append("from", "ACM-001")
                 append("studentId", "2024116952")
             }).status shouldBe HttpStatusCode.Found
             ctx.txRunner.inTransaction {
                 ctx.userRepo.resolveRoleContext("2024116952")!!.canManageClub("club-acm") shouldBe true
-                ctx.userRepo.resolveRoleContext("2023110418")!!.canManageClub("club-acm") shouldBe false
+                ctx.userRepo.resolveRoleContext("ACM-001")!!.canManageClub("club-acm") shouldBe false
             }
             teacher.submitForm("/review/act-acm-contest/takedown", parameters {
                 append("_csrf", teacherCsrf)
@@ -573,6 +758,7 @@ class ApplicationAndConcurrencyTest : FreeSpec({
                 client.submitForm("/login", parameters {
                     append("userId", user)
                     append("password", "swjtu123")
+                    if (user == "A-DEMO") append("role", "admin")
                 }).status shouldBe HttpStatusCode.Found
             }
             val reminderClock = java.time.Clock.fixed(now.minusSeconds(3600), CAMPUS_ZONE)
@@ -580,7 +766,7 @@ class ApplicationAndConcurrencyTest : FreeSpec({
                 ctx.txRunner, ctx.regRepo, ctx.notiRepo, reminderClock
             )
             val student = signIn("2024116952")
-            val officer = signIn("2023110418")
+            val officer = signIn("A-DEMO")
             dispatcher().dispatchDueReminders() shouldBeGreaterThanOrEqual 1
             dispatcher().dispatchDueReminders() shouldBe 0
             student.get("/passes/reg-lin-guitar/check-in.svg").bodyAsText() shouldContain "<svg"
@@ -634,13 +820,18 @@ class ApplicationAndConcurrencyTest : FreeSpec({
 
             signIn("admin", "2024116952").headers[HttpHeaders.Location] shouldContain "/login?error=1"
             signIn("student", "2024116952", "/r/ACM-9041").headers[HttpHeaders.Location] shouldBe "/r/ACM-9041"
+            Jsoup.parse(client.get("/").bodyAsText()).selectFirst(".account-name")!!.text() shouldBe "倪开渊"
             signIn("teacher", "T-00891").headers[HttpHeaders.Location] shouldBe "/review"
-            signIn("officer", "2023110418").headers[HttpHeaders.Location] shouldBe "/manage"
+            Jsoup.parse(client.get("/review").bodyAsText()).selectFirst(".account-name")!!.text() shouldBe "高熙溯"
+            signIn("officer", "ACM-001").headers[HttpHeaders.Location] shouldBe "/manage"
+            Jsoup.parse(client.get("/manage").bodyAsText()).selectFirst(".account-name")!!.text() shouldBe "ACM 协会"
             client.get("/admin").status shouldBe HttpStatusCode.Forbidden
             signIn("admin", "A-DEMO").headers[HttpHeaders.Location] shouldBe "/admin"
             val dashboard = client.get("/admin")
             dashboard.status shouldBe HttpStatusCode.OK
-            dashboard.bodyAsText() shouldContain "近期审计记录"
+            val dashboardHtml = dashboard.bodyAsText()
+            dashboardHtml shouldContain "近期审计记录"
+            Jsoup.parse(dashboardHtml).selectFirst(".account-name")!!.text() shouldBe "管理员"
             client.get("/manage").status shouldBe HttpStatusCode.OK
         }
     }
@@ -683,7 +874,7 @@ class ApplicationAndConcurrencyTest : FreeSpec({
                 .select(".activity-detail-sheet form[action=/r/ACM-9041/confirm]").shouldHaveSize(1)
             val notifications = Jsoup.parse(client.get("/notifications").bodyAsText())
             notifications.select("dialog.activity-dialog").shouldHaveSize(1)
-            notifications.select("a[href^=/activities/]").isNotEmpty() shouldBe true
+            notifications.select("form[data-notification-target^=/activities/]").isNotEmpty() shouldBe true
             Jsoup.parse(client.get("/passes").bodyAsText()).select("dialog.activity-dialog").shouldHaveSize(1)
             suspend fun registerFromDialog() {
                 val response = client.submitForm("$path/register", parameters {
