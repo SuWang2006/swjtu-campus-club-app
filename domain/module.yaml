@@ -1,0 +1,18 @@
+# Pure Domain & Application Use-Case Module (Zero Web / Zero SQL Dependencies)
+
+product:
+  type: lib
+  platforms: [jvm]
+
+# Local deployment: use a faster Maven Central mirror (Aliyun)
+repositories:
+  - id: mavenCentral
+    url: https://maven.aliyun.com/repository/public
+
+dependencies:
+  - $libs.coroutines.core
+
+test-dependencies:
+  - $libs.kotest.assertions.core
+  - $libs.kotest.framework
+  - $libs.kotest.runner: runtime-only

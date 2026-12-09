@@ -1,0 +1,153 @@
+{% extends "base.peb" %}
+
+{% block main %}
+<article class="luma-sheet activity-detail-sheet">
+
+  <div class="sheet-topbar">
+    <a href="/activities/{{ item.id }}/poster" data-activity-poster class="util-btn" style="background:transparent;color:var(--detail-ink)">
+      {{ icon("qr") }} <span>{{ ui.posterBtn }}</span>
+    </a>
+    <a href="/" class="util-btn" style="background:transparent;color:var(--detail-ink)" aria-label="Back" data-activity-detail-back>
+      {{ icon("close") }}
+    </a>
+  </div>
+
+  <div class="sheet-grid">
+    <div class="sheet-visual">
+      <img class="sheet-cover" src="{{ item.coverPath }}" alt="{{ item.title }}" />
+    </div>
+
+    <div class="sheet-main">
+      <div class="sheet-heading">
+        <h1 class="sheet-title">{{ item.title }}</h1>
+        {% if item.derivedStatus == 'OPEN' and item.spotsLeft > 0 %}
+        <span class="sheet-availability micro-tag">
+          {% if lang == 'zh' %}剩余 {{ item.spotsLeft }} 名额{% else %}{{ item.spotsLeft }} spots left{% endif %}
+        </span>
+        {% endif %}
+      </div>
+
+      <div class="luma-info-row">
+        <div class="cal-leaf-box">
+          <div class="cal-leaf-month">{{ item.monthShort }}</div>
+          <div class="cal-leaf-day">{{ item.dayNum }}</div>
+        </div>
+        <div>
+          <div class="sheet-info-label">{{ item.dateLabel }} · {{ item.weekdayLabel }}</div>
+          <div class="sheet-info-time">{{ item.startHhMm }} – {{ item.endHhMm }}</div>
+        </div>
+      </div>
+
+      <a href="/?zone={{ item.zoneId }}" class="luma-info-row">
+        <span class="sheet-location-icon">{{ icon("mapPin") }}</span>
+        <div>
+          <div class="sheet-info-label sheet-location-label">
+            <span>{{ item.location }}</span> {{ icon("arrowUpRight") }}
+          </div>
+        </div>
+      </a>
+
+      {% if item.prevLocation is not empty %}
+      <div class="sheet-location-change">
+        <span class="sheet-location-icon">{{ icon("alert") }}</span>
+        <span>{{ ui.movedFrom }}{{ item.prevLocation }}</span>
+      </div>
+      {% endif %}
+
+      {% if item.hasConflict %}
+      <div class="notice-bar">
+        {{ icon("alert") }} <span>{{ ui.overlapNotice }}{{ item.conflictTitle }}</span>
+      </div>
+      {% endif %}
+
+      {% if auth.canRegisterForActivities %}
+      <div class="luma-reg-card">
+        <div class="luma-reg-body">
+          {% if item.myStatus == 'REGISTERED' or item.myStatus == 'WAITLISTED' %}
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <span style="font-weight:650;display:inline-flex;align-items:center;gap:6px">
+                {% if item.myStatus == 'REGISTERED' %}
+                  {{ icon("check") }} {{ ui.goingBadge }}
+                {% else %}
+                  {{ ui.waitlistBadge }}{{ item.myWaitlistPos }}
+                {% endif %}
+              </span>
+              <div class="pass-actions">
+                {% if item.myStatus == 'REGISTERED' %}
+                <a href="/passes" class="btn-outline">{{ icon("ticket") }} {{ ui.viewPass }}</a>
+                {% endif %}
+                {% if item.cancelRegistrationId is not empty %}
+                <form method="post" action="/passes/{{ item.cancelRegistrationId }}/cancel" data-activity-registration>
+                  <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+                  <input type="hidden" name="returnToActivity" value="1" />
+                  <button type="submit" class="btn-outline">
+                    {% if item.myStatus == 'WAITLISTED' %}
+                      {{ lang == 'zh' ? '取消候补' : 'Leave waitlist' }}
+                    {% else %}
+                      {{ lang == 'zh' ? '取消报名' : 'Cancel registration' }}
+                    {% endif %}
+                  </button>
+                </form>
+                {% endif %}
+              </div>
+            </div>
+          {% elseif (item.derivedStatus == 'OPEN' or item.derivedStatus == 'FULL') and item.eligible %}
+            <form method="post" action="{{ qrMode ? '/r/' ~ item.shortCode ~ '/confirm' : '/activities/' ~ item.id ~ '/register' }}" data-activity-registration>
+              <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+              <button type="submit" class="btn-solid" style="background:var(--detail-accent);color:var(--detail-button-ink)">
+                {{ item.derivedStatus == 'FULL' ? ui.joinWaitlist : ui.registerNow }}
+              </button>
+            </form>
+          {% else %}
+            <div style="font-size:13px;color:var(--detail-muted)">
+              {% if item.derivedStatus == 'CANCELLED' %}
+                {{ ui.cancelledBadge }}
+              {% elseif item.derivedStatus == 'COMPLETED' %}
+                {{ lang == 'zh' ? '已结束' : 'Ended' }}
+              {% elseif item.derivedStatus == 'IN_PROGRESS' %}
+                {{ lang == 'zh' ? '进行中' : 'In progress' }}
+              {% elseif not item.eligible %}
+                {{ item.ineligReason }}
+              {% else %}
+                {{ ui.closedBadge }}
+              {% endif %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+      {% elseif auth.isTeacher %}
+      <button type="button" class="btn-solid sheet-review-status" disabled>
+        {% if item.storedState == 'PUBLISHED' %}
+          {{ lang == 'zh' ? '已审核' : 'Reviewed' }}
+        {% elseif item.storedState == 'PENDING_REVIEW' %}
+          {{ lang == 'zh' ? '待审核' : 'Pending review' }}
+        {% elseif item.storedState == 'RETURNED' %}
+          {{ lang == 'zh' ? '已退回' : 'Returned' }}
+        {% elseif item.storedState == 'CANCELLED' %}
+          {{ ui.cancelledBadge }}
+        {% else %}
+          {{ lang == 'zh' ? '草稿' : 'Draft' }}
+        {% endif %}
+      </button>
+      {% endif %}
+    </div>
+  </div>
+  {% if canManageThis %}
+  <div class="sheet-theme-controls">
+    <div class="theme-dots">
+      {% for v in vibeOptions %}
+      <form method="post" action="/manage/activities/{{ item.id }}/theme" style="display:inline">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <input type="hidden" name="vibe" value="{{ v.id }}" />
+        <button type="submit" class="theme-chip {{ item.vibe.id == v.id ? 'active' : '' }}">
+          <span class="swatch-circle" style="background:{{ v.accentHex }}"></span>
+          <span>{{ lang == 'zh' ? v.nameZh : v.nameEn }}</span>
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  <template data-activity-card-status>{% include "partials/activity_status.peb" %}</template>
+</article>
+{% endblock %}

@@ -1,0 +1,87 @@
+{% extends "base.peb" %}
+
+{% block bodyClass %}listing-screen clubs-screen{% endblock %}
+
+{% block main %}
+<section class="listing-intro" aria-labelledby="clubs-title">
+  <h1 id="clubs-title" class="section-heading">{{ lang == 'zh' ? '浏览社团' : 'Browse Clubs' }}</h1>
+  <span class="listing-count">{% if lang == 'zh' %}{{ totalClubs }}个社团{% else %}{{ totalClubs }} {{ totalClubs == 1 ? 'club' : 'clubs' }}{% endif %}</span>
+  <a href="/clubs?recruiting={{ recruitingOnly ? '0' : '1' }}&q={{ searchQueryEncoded }}" class="seg-pill {{ recruitingOnly ? 'active' : '' }}">{{ ui.recruitingBadge }}</a>
+  <form method="get" action="/clubs" class="search-box listing-search">
+    {% if recruitingOnly %}<input type="hidden" name="recruiting" value="1" />{% endif %}
+    <label for="club-q" class="sr-only">{{ lang == 'zh' ? '搜索社团' : 'Search clubs' }}</label>
+    <input id="club-q" name="q" type="search" class="search-field" placeholder="{{ lang == 'zh' ? '搜索社团' : 'Search clubs' }}" value="{{ searchQuery }}" />
+    <button class="listing-search-button" type="submit" aria-label="{{ lang == 'zh' ? '搜索社团' : 'Search clubs' }}">{{ icon("search") }}</button>
+  </form>
+</section>
+
+<div class="luma-layout clubs-grid">
+  <div>
+    {% for c in clubs %}
+    <article class="panel-card club-card" data-club-card>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <div style="display:flex;align-items:center;gap:11px;min-width:0">
+          {% set avatar = c.avatar %}
+          {% include "partials/club_avatar.peb" %}
+          <div style="min-width:0">
+            <div style="font-weight:650;font-size:15px;line-height:1.3"><a href="/clubs/{{ c.id }}/membership" data-club-link>{{ c.name }}</a></div>
+            <div class="club-card-meta">
+              <span>{{ c.advisorUnit }}</span>
+              <span class="club-recruitment {{ c.recruiting ? 'is-recruiting' : '' }}">
+                {% if c.recruiting %}{{ lang == 'zh' ? '招新中' : 'Recruiting' }}{% else %}{{ lang == 'zh' ? '暂未招新' : 'Not recruiting' }}{% endif %}
+              </span>
+            </div>
+          </div>
+        </div>
+        <span class="micro-tag club-rank club-rank-{{ c.rankStyle }}">{{ c.rankTag }}</span>
+      </div>
+      <p style="margin:8px 0 0;color:var(--ink-secondary);font-size:13.5px;line-height:1.5">{{ c.desc }}</p>
+    </article>
+    {% endfor %}
+  </div>
+
+  <section class="club-announcements" aria-labelledby="club-announcements-title">
+    <h2 id="club-announcements-title" class="club-announcements-heading">{{ lang == 'zh' ? '社团公告' : 'Club Announcements' }}</h2>
+    {% if managedClubs is not empty %}
+    <form method="post" action="/clubs/news" class="panel-card" style="display:grid;gap:10px;margin-bottom:16px">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong style="font-size:14px">{{ ui.postNews }}</strong>
+        <label style="font-size:12.5px;display:inline-flex;align-items:center;gap:5px">
+          <input type="checkbox" name="isRecruitment" checked /> {{ ui.recruitingBadge }}
+        </label>
+      </div>
+      <label for="news-club" class="sr-only">Club</label>
+      <select id="news-club" name="clubId" class="text-input">
+        {% for mc in managedClubs %}
+        <option value="{{ mc.id }}">{{ mc.name }}</option>
+        {% endfor %}
+      </select>
+      <label for="news-title" class="sr-only">Title</label>
+      <input id="news-title" name="title" required maxlength="80" class="text-input" placeholder="{{ lang == 'zh' ? '标题' : 'Title' }}" />
+      <label for="news-body" class="sr-only">Body</label>
+      <textarea id="news-body" name="body" rows="2" required maxlength="5000" class="text-input" placeholder="{{ lang == 'zh' ? '公告或招新内容' : 'Announcement' }}"></textarea>
+      <label for="news-activity-code">{{ lang == 'zh' ? '关联已发布活动编号（可选）' : 'Published event code (optional)' }}</label>
+      <input id="news-activity-code" name="activityCode" maxlength="24" class="text-input" />
+      <button type="submit" class="btn-solid" style="background:var(--ink);color:var(--bg)">{{ ui.postNews }}</button>
+    </form>
+    {% endif %}
+
+    {% for n in newsList %}
+    <article class="luma-card club-announcement">
+      <div class="mono" style="font-size:11.5px;color:var(--ink-tertiary);margin-bottom:4px">
+        {{ n.dateShort }} · {{ n.clubName }}
+        {% if n.isRecruitment %}<span class="micro-tag going" style="margin-left:6px">{{ ui.recruitingBadge }}</span>{% endif %}
+      </div>
+      <h2 style="margin:0 0 6px;font-size:16px;font-weight:650">{{ n.title }}</h2>
+      <p style="margin:0 0 12px;color:var(--ink-secondary);font-size:13.5px">{{ n.body }}</p>
+      {% if n.linkedActivityId is not empty %}
+      <a href="/activities/{{ n.linkedActivityId }}" class="btn-outline">
+        <span>{{ n.linkedActivityTitle }}</span> {{ icon("arrowUpRight") }}
+      </a>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

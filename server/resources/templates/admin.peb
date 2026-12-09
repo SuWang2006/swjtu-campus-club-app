@@ -1,0 +1,37 @@
+{% extends "base.peb" %}
+{% block main %}
+<h1 class="section-heading workspace-heading">{{ lang == 'zh' ? '管理总览' : 'Admin overview' }}</h1>
+<div class="admin-overview">
+  <a class="panel-card" href="/clubs">
+    <span>{{ lang == 'zh' ? '活跃社团' : 'Active clubs' }}</span><strong>{{ clubCount }}</strong>
+  </a>
+  <a class="panel-card" href="/manage">
+    <span>{{ lang == 'zh' ? '已发布活动' : 'Published activities' }}</span><strong>{{ publishedCount }}</strong>
+  </a>
+  <a class="panel-card" href="/review">
+    <span>{{ lang == 'zh' ? '待审核活动' : 'Awaiting review' }}</span><strong>{{ pendingCount }}</strong>
+  </a>
+</div>
+<section class="panel-card">
+  <h2 class="workspace-subheading">{{ lang == 'zh' ? '近期审计记录' : 'Recent audit events' }}</h2>
+  {% if auditEntries is empty %}
+  <p>{{ lang == 'zh' ? '暂无记录' : 'No recent audit events' }}</p>
+  {% else %}
+  <div class="admin-audit-table">
+    <table>
+      <thead><tr>
+        <th scope="col">{{ lang == 'zh' ? '操作' : 'Action' }}</th>
+        <th scope="col">{{ lang == 'zh' ? '操作账号' : 'Account' }}</th>
+        <th scope="col">{{ lang == 'zh' ? '对象编号' : 'Target ID' }}</th>
+        <th scope="col">{{ lang == 'zh' ? '时间' : 'Time' }}</th>
+      </tr></thead>
+      <tbody>
+      {% for entry in auditEntries %}
+      <tr><td>{{ entry.action }}</td><td>{{ entry.actorId }}</td><td>{{ entry.targetId }}</td><td>{{ entry.timestamp }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

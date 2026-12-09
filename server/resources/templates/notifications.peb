@@ -1,0 +1,32 @@
+{% extends "base.peb" %}
+
+{% block main %}
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px">
+  <h1 class="section-heading" style="margin:0">{{ ui.notiTitle }}</h1>
+  <div style="display:flex;gap:8px">
+    <form method="post" action="/notifications/read-all" style="display:inline">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <button type="submit" class="btn-outline">{{ ui.markAllRead }}</button>
+    </form>
+  </div>
+</div>
+
+{% if notifications is empty %}
+<div class="panel-card" style="color:var(--ink-secondary)">—</div>
+{% else %}
+  {% for n in notifications %}
+  <article class="panel-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <div>
+      <div style="font-weight:{{ n.unread ? '650' : '500' }};font-size:14.5px">{{ n.title }}</div>
+      <div style="font-size:13px;color:var(--ink-secondary);margin-top:3px">{{ n.body }}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+      <span class="mono" style="font-size:12px;color:var(--ink-tertiary)">{{ n.timeShort }}</span>
+      {% if n.targetUrl is not empty %}
+      <a href="{{ n.targetUrl }}" class="btn-outline">{{ icon("arrowUpRight") }}</a>
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+{% endif %}
+{% endblock %}

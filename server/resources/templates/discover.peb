@@ -1,0 +1,179 @@
+{% extends "base.peb" %}
+{% block bodyClass %}listing-screen discover-screen{% endblock %}
+
+{% block main %}
+<section class="listing-intro" aria-labelledby="discover-title">
+  <h1 id="discover-title">{{ lang == 'zh' ? '发现活动' : 'Discover Activities' }}</h1>
+  <span class="listing-count">{{ totalMatching }} {{ ui.eventsUnit }}</span>
+</section>
+
+<div class="toolbar-row listing-toolbar">
+  <div class="segmented-pills" role="group" aria-label="{{ lang == 'zh' ? '活动筛选' : 'Activity filters' }}">
+    <a href="/?cat=ALL&zone={{ selectedZone }}&open={{ openOnly ? '1' : '0' }}&q={{ searchQueryEncoded }}{{ expandMap ? '&map=full' : '' }}" class="seg-pill {{ selectedCat == 'ALL' ? 'active' : '' }}" {{ selectedCat == 'ALL' ? 'aria-current=true' : '' }}>{{ ui.catAll }}</a>
+    {% for category in categories %}
+    <a href="/?cat={{ category.name }}&zone={{ selectedZone }}&open={{ openOnly ? '1' : '0' }}&q={{ searchQueryEncoded }}{{ expandMap ? '&map=full' : '' }}" class="seg-pill {{ selectedCat == category.name ? 'active' : '' }}" {{ selectedCat == category.name ? 'aria-current=true' : '' }}>{{ lang == 'zh' ? category.labelZh : category.labelEn }}</a>
+    {% endfor %}
+    <a href="/?cat={{ selectedCat }}&zone={{ selectedZone }}&open={{ openOnly ? '0' : '1' }}&q={{ searchQueryEncoded }}{{ expandMap ? '&map=full' : '' }}" class="seg-pill {{ openOnly ? 'active' : '' }}">{{ ui.openOnly }}</a>
+  </div>
+
+  <form method="get" action="/" class="search-box">
+    <input type="hidden" name="cat" value="{{ selectedCat }}" />
+    <input type="hidden" name="zone" value="{{ selectedZone }}" />
+    {% if openOnly %}<input type="hidden" name="open" value="1" />{% endif %}
+    {% if expandMap %}<input type="hidden" name="map" value="full" />{% endif %}
+    <label for="q-input" class="sr-only">{{ ui.searchPh }}</label>
+    <input id="q-input" name="q" type="search" class="search-field" placeholder="{{ ui.searchPh }}" value="{{ searchQuery }}" />
+    <button class="listing-search-button" type="submit" aria-label="{{ lang == 'zh' ? '搜索活动' : 'Search activities' }}">{{ icon("search") }}</button>
+  </form>
+</div>
+
+{% if expandMap %}
+<section class="radar-widget" style="margin-bottom:24px" aria-label="{{ ui.campusMap }}">
+  <div class="radar-bar" style="height:44px;padding:0 16px">
+    <span style="display:inline-flex;align-items:center;gap:6px">{{ icon("map") }} {{ ui.campusMap }}</span>
+    <div style="display:flex;gap:12px">
+      <a href="/?cat={{ selectedCat }}&map=full&open={{ openOnly ? '1' : '0' }}&q={{ searchQueryEncoded }}">{{ ui.resetMap }}</a>
+      <a href="/?cat={{ selectedCat }}&zone={{ selectedZone }}&open={{ openOnly ? '1' : '0' }}&q={{ searchQueryEncoded }}">{{ icon("close") }}</a>
+    </div>
+  </div>
+  <div class="map3d-stage fullscreen-stage" id="map3d-mount" style="margin-bottom:0;border-radius:0">
+    <div class="webgl-canvas-host"></div>
+    <div class="webgl-labels-host"></div>
+  </div>
+</section>
+{% endif %}
+
+<div class="luma-layout">
+  <div>
+    {% if activeLandmark is defined %}
+    <div class="venue-filter-chipbar">
+      <div style="display:flex;align-items:center;gap:11px">
+        <img class="venue-thumb-mini" src="{{ activeLandmark.photo }}" alt="{{ activeLandmarkName }}" />
+        <div>
+          <div style="font-weight:650;font-size:14px">{{ activeLandmarkName }}</div>
+          <div style="font-size:12px;color:var(--ink-secondary)">{{ totalMatching }} {{ ui.eventsUnit }}</div>
+        </div>
+      </div>
+      <a href="/?cat={{ selectedCat }}&open={{ openOnly ? '1' : '0' }}&q={{ searchQueryEncoded }}" class="util-btn">{{ icon("close") }} <span>{{ ui.allVenues }}</span></a>
+    </div>
+    {% endif %}
+
+    {% if groups is empty %}
+    <div class="panel-card" style="text-align:center;padding:36px 20px;color:var(--ink-secondary)">
+      <p>{{ lang == 'zh' ? '没有符合当前筛选的活动' : 'No activities match these filters' }}</p>
+      <a class="btn-outline" href="/">{{ lang == 'zh' ? '清除筛选' : 'Clear filters' }}</a>
+    </div>
+    {% else %}
+      <div class="discover-timeline">
+      {% for grp in groups %}
+      <div class="luma-day-row">
+        <div class="luma-date-col">
+          <div class="luma-date-primary">{{ grp.dateLabel }}</div>
+          <div class="luma-date-sub">{{ grp.weekdayLabel }}</div>
+        </div>
+        <div class="luma-spine"><span class="luma-spine-dot"></span></div>
+        <div class="luma-cards-col">
+          {% for item in grp.items %}
+          <article class="luma-card" data-zone="{{ item.zoneId }}" data-activity-card>
+            <div class="luma-card-content">
+              <div class="luma-card-heading">
+                <h2 class="luma-card-title">
+                  <a href="/activities/{{ item.id }}" data-activity-link>{{ item.title }}</a>
+                </h2>
+                <div class="luma-card-status">
+                  {% include "partials/activity_status.peb" %}
+                </div>
+              </div>
+
+              <div class="luma-meta-line">
+                {% set avatar = item.clubAvatar %}
+                {% include "partials/club_avatar.peb" %}
+                <span>{{ item.clubName }}</span>
+              </div>
+
+              <div class="luma-card-time">
+                <span class="luma-time-label">{{ icon("alarm") }} {{ item.startHhMm }}</span>
+              </div>
+              <div class="luma-meta-line venue-line">
+                {{ icon("mapPin") }} <span>{{ item.location }}</span>
+              </div>
+            </div>
+            <a href="/activities/{{ item.id }}" tabindex="-1" aria-hidden="true">
+              <img class="luma-cover" src="{{ item.coverPath }}" alt="{{ item.title }}" loading="lazy" />
+            </a>
+          </article>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+  <aside class="luma-side-rail">
+    {% if not expandMap %}
+    <div class="radar-widget">
+      <div class="radar-bar">
+        <span style="display:inline-flex;align-items:center;gap:6px">{{ icon("map") }} {{ ui.campusMap }}</span>
+        <div style="display:flex;gap:10px">
+          <a href="/?cat={{ selectedCat }}&open={{ openOnly ? '1' : '0' }}&q={{ searchQueryEncoded }}">{{ ui.resetMap }}</a>
+          <a href="/?cat={{ selectedCat }}&zone={{ selectedZone }}&map=full&open={{ openOnly ? '1' : '0' }}&q={{ searchQueryEncoded }}" style="color:var(--ink)">{{ ui.expandMap }}</a>
+        </div>
+      </div>
+      <div class="map3d-stage" id="map3d-mount">
+        <div class="webgl-canvas-host"></div>
+        <div class="webgl-labels-host"></div>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="rail-panel">
+      <div class="rail-heading">
+        <span>{{ ui.recruitingHeading }}</span>
+        <a href="/clubs?recruiting=1" aria-label="{{ ui.navClubs }}">{{ icon("arrowUpRight") }}</a>
+      </div>
+      {% for c in recruitingClubs %}
+      <div style="padding:10px 0;border-top:1px solid var(--hairline)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <a href="/clubs?q={{ c.code }}" style="display:flex;align-items:center;gap:8px">
+            {% set avatar = c.avatar %}
+            {% include "partials/club_avatar.peb" %}
+            <span style="font-weight:600;font-size:13px">{{ c.name }}</span>
+          </a>
+        </div>
+        <div style="font-size:12px;color:var(--ink-secondary);margin:3px 0 0 27px">{{ c.recruitNote }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/js/campus3d.js?v=5"></script>
+<script>
+(function() {
+  var mountEl = document.getElementById("map3d-mount");
+  if (!mountEl || !window.Campus3D) return;
+  var landmarks = {{ landmarksJson | raw }};
+  var counts = {};
+  landmarks.forEach(function(l) { counts[l.id] = l.count; });
+  var curZone = "{{ selectedZone }}";
+  window.Campus3D.mount(mountEl, landmarks, curZone, counts, "{{ lang }}", function(zId) {
+    var next = (zId === curZone) ? "all" : zId;
+    var target = new URL(window.location.href);
+    target.searchParams.set("zone", next);
+    window.location.assign(target.href);
+  });
+  document.querySelectorAll(".luma-card[data-zone]").forEach(function(card) {
+    card.addEventListener("mouseenter", function() {
+      window.Campus3D.previewZone(card.getAttribute("data-zone"));
+    });
+    card.addEventListener("mouseleave", function() {
+      window.Campus3D.previewZone(null);
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% if item.derivedStatus == 'CANCELLED' %}
+  <span class="micro-tag full">{{ ui.cancelledBadge }}</span>
+{% elseif item.derivedStatus == 'COMPLETED' %}
+  <span class="micro-tag neutral">{{ lang == 'zh' ? '已结束' : 'Ended' }}</span>
+{% elseif item.derivedStatus == 'IN_PROGRESS' %}
+  <span class="micro-tag going">{{ lang == 'zh' ? '进行中' : 'In progress' }}</span>
+{% elseif item.myStatus == 'REGISTERED' %}
+  <span class="micro-tag going">{{ ui.goingBadge }}</span>
+{% elseif item.myStatus == 'WAITLISTED' %}
+  <span class="micro-tag waitlist">{{ ui.waitlistBadge }}{{ item.myWaitlistPos }}</span>
+{% elseif item.derivedStatus == 'CLOSED' %}
+  <span class="micro-tag neutral">{{ ui.closedBadge }}</span>
+{% elseif item.derivedStatus == 'FULL' %}
+  <span class="micro-tag full">{{ ui.fullWaitlist }}</span>
+{% else %}
+  <span class="micro-tag neutral">
+    {% if lang == 'zh' %}剩余 {{ item.spotsLeft }} 名额{% else %}{{ item.spotsLeft }} {{ ui.spotsLeft }}{% endif %}
+  </span>
+{% endif %}
+{% if item.hasConflict %}
+  <span class="micro-tag overlap">{{ ui.overlapBadge }}</span>
+{% endif %}

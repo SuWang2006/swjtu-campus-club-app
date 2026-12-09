@@ -1,0 +1,170 @@
+{% import "partials/icons.peb" %}
+<!doctype html>
+<html lang="{{ lang == 'en' ? 'en' : 'zh-CN' }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#F6F7F8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="swjtu.club" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="/assets/icons/swjtu-favicon.png" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/icons/swjtu-favicon.svg" />
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png" />
+  <title>{{ lang == 'zh' ? '西南交通大学 · 校园社团活动平台' : 'Southwest Jiaotong University · Campus Club Activities' }}</title>
+  <link rel="stylesheet" href="/css/app.css?v=82" />
+  {% block headExtra %}{% endblock %}
+</head>
+<body class="{% block bodyClass %}{% endblock %}">
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-cluster">
+        <a href="/" class="brand-logo">
+          <img src="/assets/icons/swjtu-brand.svg" width="129" height="40" alt="西南交通大学 · Southwest Jiaotong University" />
+        </a>
+
+        {% if currentUser is defined %}
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/" class="nav-item {{ activeNav == 'events' ? 'active' : '' }}">
+            {{ icon("compass") }} <span>{{ ui.navEvents }}</span>
+          </a>
+          <a href="/clubs" class="nav-item {{ activeNav == 'clubs' ? 'active' : '' }}">
+            {{ icon("users") }} <span>{{ ui.navClubs }}</span>
+          </a>
+          {% if auth.canRegisterForActivities %}
+          <a href="/passes" class="nav-item {{ activeNav == 'passes' ? 'active' : '' }}">
+            {{ icon("ticket") }} <span>{{ ui.navPasses }}</span>
+          </a>
+          {% endif %}
+          {% if auth.isOfficer or auth.isAdmin %}
+          <a href="/manage" class="nav-item {{ activeNav == 'manage' ? 'active' : '' }}">
+            {{ icon("sliders") }} <span>{{ ui.navManage }}</span>
+          </a>
+          {% endif %}
+          {% if auth.isTeacher or auth.isAdmin %}
+          <a href="/review" class="nav-item {{ activeNav == 'review' ? 'active' : '' }}">
+            {{ icon("inbox") }} <span>{{ ui.navReview }}</span>
+            {% if pendingReviews > 0 %}<span class="nav-badge alert">{{ pendingReviews }}</span>{% endif %}
+          </a>
+          {% endif %}
+          {% if auth.isAdmin %}
+          <a href="/admin" class="nav-item {{ activeNav == 'admin' ? 'active' : '' }}">
+            {{ icon("lock") }} <span>{{ lang == 'zh' ? '管理总览' : 'Admin overview' }}</span>
+          </a>
+          {% endif %}
+        </nav>
+        {% endif %}
+      </div>
+
+      <div class="topbar-right">
+        <form method="post" action="/locale">
+          <input type="hidden" name="returnTo" value="{{ currentUri }}" />
+          <button type="submit" class="util-btn" aria-label="{{ lang == 'zh' ? 'Switch to English' : '切换为中文' }}">
+            <img src="/assets/icons/flag-{{ lang == 'zh' ? 'gb' : 'cn' }}.svg" width="18" height="12" alt="" />
+            <span>{{ lang == 'zh' ? 'EN' : 'CN' }}</span>
+          </button>
+        </form>
+
+        {% if currentUser is defined %}
+        <a href="/notifications" class="util-btn noti-btn" aria-label="{{ ui.notiTitle }}">
+          {{ icon("bell") }}
+          {% if unreadNotis > 0 %}<span class="nav-badge alert">{{ unreadNotis }}</span>{% endif %}
+        </a>
+
+        {% set avatarClass = auth.isAdmin ? 'avatar-admin' : (auth.isTeacher ? 'avatar-teacher' : (auth.isOfficer ? 'avatar-officer' : 'avatar-student')) %}
+        <details class="account-menu">
+          <summary class="avatar-trigger" aria-label="{{ lang == 'zh' ? '账户菜单' : 'Account menu' }}">
+            <span class="avatar-dot {{ avatarClass }}" aria-hidden="true">{{ currentUser.initials }}</span>
+          </summary>
+          <div class="account-panel">
+            <div class="account-profile">
+              <span class="avatar-dot {{ avatarClass }}" aria-hidden="true">{{ currentUser.initials }}</span>
+              <div>
+                <strong class="account-name">{{ lang == 'zh' ? currentUser.nameZh : currentUser.nameEn }}</strong>
+                <span class="account-id">
+                  {% if lang == 'zh' %}
+                    {{ auth.isAdmin ? '账号' : (auth.isTeacher ? '工号' : '学号') }}
+                  {% else %}
+                    {{ auth.isAdmin ? 'Account ID' : (auth.isTeacher ? 'Staff ID' : 'Student ID') }}
+                  {% endif %}
+                  {{ currentUser.userId }}
+                </span>
+              </div>
+            </div>
+            <form method="post" action="/logout">
+              <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+              <button type="submit" class="account-action">{{ ui.signOutBtn }}</button>
+            </form>
+          </div>
+        </details>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="page-wrap {% block mainClass %}{% endblock %}">
+    {% if flash is not empty %}
+    <div class="flash-toast" role="status" aria-live="polite">{{ flash }}</div>
+    {% endif %}
+    {% block main %}{% endblock %}
+    {% if currentUser is defined %}
+      {% include "partials/activity_dialog.peb" %}
+    {% endif %}
+  </main>
+
+  {% if currentUser is defined %}
+  <nav class="mobile-tabbar" aria-label="Mobile Navigation">
+    <a href="/" class="mob-tab {{ activeNav == 'events' ? 'active' : '' }}">
+      {{ icon("compass") }}
+      <span>{{ ui.navEvents }}</span>
+    </a>
+    <a href="/clubs" class="mob-tab {{ activeNav == 'clubs' ? 'active' : '' }}">
+      {{ icon("users") }}
+      <span>{{ ui.navClubs }}</span>
+    </a>
+    {% if auth.canRegisterForActivities %}
+    <a href="/passes" class="mob-tab {{ activeNav == 'passes' ? 'active' : '' }}">
+      {{ icon("ticket") }}
+      <span>{{ ui.navPasses }}{% if myPassCount > 0 %} · {{ myPassCount }}{% endif %}</span>
+    </a>
+    {% endif %}
+    {% if auth.isOfficer or auth.isAdmin %}
+    <a href="/manage" class="mob-tab {{ activeNav == 'manage' ? 'active' : '' }}">
+      {{ icon("sliders") }}
+      <span>{{ ui.navManage }}</span>
+    </a>
+    {% endif %}
+    {% if auth.isTeacher or auth.isAdmin %}
+    <a href="/review" class="mob-tab {{ activeNav == 'review' ? 'active' : '' }}">
+      {{ icon("inbox") }}
+      <span>{{ ui.navReview }}{% if pendingReviews > 0 %} · {{ pendingReviews }}{% endif %}</span>
+    </a>
+    {% endif %}
+  </nav>
+  {% endif %}
+
+  {% block scripts %}{% endblock %}
+  <script>
+    const accountMenu = document.querySelector(".account-menu");
+    if (accountMenu) {
+      document.addEventListener("click", (event) => {
+        if (!accountMenu.contains(event.target)) accountMenu.open = false;
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && accountMenu.open) {
+          accountMenu.open = false;
+          accountMenu.querySelector("summary").focus();
+        }
+      });
+    }
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function() {
+        navigator.serviceWorker.register("/sw.js").catch(function() {});
+      });
+    }
+  </script>
+</body>
+</html>

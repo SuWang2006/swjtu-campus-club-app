@@ -1,0 +1,19 @@
+<dialog class="activity-dialog" data-club-label="{{ lang == 'zh' ? '社团详情' : 'Club details' }}" data-poster-label="{{ ui.posterBtn }}" aria-label="{{ lang == 'zh' ? '活动详情' : 'Activity details' }}">
+  <form method="dialog" class="activity-dialog-close">
+    <button type="submit" autofocus aria-label="{{ lang == 'zh' ? '关闭详情' : 'Close details' }}">{{ icon("close") }}</button>
+  </form>
+  <div class="activity-dialog-content" aria-live="polite"></div>
+  <template class="activity-dialog-loading">
+    <p class="activity-dialog-message">{{ lang == 'zh' ? '正在加载详情…' : 'Loading details…' }}</p>
+  </template>
+  <template class="activity-dialog-error">
+    <div class="activity-dialog-message">
+      <p>{{ lang == 'zh' ? '暂时无法更新详情。' : 'Details could not be updated.' }}</p>
+      <a data-activity-full-link class="btn-outline">{{ lang == 'zh' ? '打开详情页' : 'Open the details page' }}</a>
+    </div>
+  </template>
+  <template class="activity-dialog-action-error">
+    <p class="activity-dialog-action-error" role="alert">{{ lang == 'zh' ? '未能确认提交结果，请重新打开详情查看最新状态。' : 'Submission could not be confirmed. Reopen the details to check the latest status.' }}</p>
+  </template>
+</dialog>
+<script src="/js/activity-dialog.js?v=13" defer></script>

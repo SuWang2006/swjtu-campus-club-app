@@ -1,0 +1,135 @@
+{% extends "base.peb" %}
+{% block bodyClass %}login-screen{% endblock %}
+{% block mainClass %}login-page{% endblock %}
+
+{% block main %}
+<section class="login-layout" aria-labelledby="sso-heading">
+  <div class="login-visual">
+    <svg class="login-campus-art" viewBox="0 0 1122 1402" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="login-campus-palette" color-interpolation-filters="sRGB">
+          <feColorMatrix type="saturate" values="0" />
+          <feComponentTransfer>
+            <feFuncR type="table" tableValues=".98 .94 .64 .19 .15" />
+            <feFuncG type="table" tableValues=".99 .97 .80 .56 .48" />
+            <feFuncB type="table" tableValues="1 1 .94 .82 .72" />
+          </feComponentTransfer>
+        </filter>
+      </defs>
+      <image href="/assets/login-campus-line-art.webp" width="1122" height="1402" filter="url(#login-campus-palette)" />
+      <image href="/assets/icons/swjtu-brand.svg" x="331" y="265" width="460" height="144" />
+    </svg>
+  </div>
+
+  <div class="login-shell">
+    <div class="login-desktop-tools">
+      <img src="/assets/icons/swjtu-brand.svg" width="154" height="48" alt="西南交通大学 · Southwest Jiaotong University" />
+      <form method="post" action="/locale">
+        <input type="hidden" name="returnTo" value="{{ currentUri }}" />
+        <button type="submit" class="util-btn" aria-label="{{ lang == 'zh' ? 'Switch to English' : '切换为中文' }}">
+          <img src="/assets/icons/flag-{{ lang == 'zh' ? 'gb' : 'cn' }}.svg" width="18" height="12" alt="" />
+          {{ lang == 'zh' ? 'EN' : 'CN' }}
+        </button>
+      </form>
+    </div>
+    <header class="login-heading">
+      <h1 id="sso-heading">{{ lang == 'zh' ? '账号登录' : 'Sign-In' }}</h1>
+    </header>
+
+    {% if loginError %}
+    <div class="notice-bar login-alert" role="alert">
+      {{ icon("alert") }} <span>{{ ui.authError }}</span>
+    </div>
+    {% endif %}
+
+    <form method="post" action="/login" class="login-form">
+      <input type="hidden" name="returnTo" value="{{ returnTo }}" />
+      <div class="login-role-field">
+        <label id="login-role-label" for="login-role" class="field-label">{{ lang == 'zh' ? '登录身份' : 'Sign-in role' }}</label>
+        <select id="login-role" class="text-input" name="role" required>
+          <option value="officer" data-id-hint="{{ lang == 'zh' ? '请输入社团编号' : 'Enter your club ID' }}" {{ loginRole == 'officer' ? 'selected' : '' }}>{{ lang == 'zh' ? '社团负责人' : 'Poster' }}</option>
+          <option value="student" data-id-hint="{{ lang == 'zh' ? '请输入学号' : 'Enter your student ID' }}" {{ loginRole == 'student' ? 'selected' : '' }}>{{ lang == 'zh' ? '学生' : 'Participant' }}</option>
+          <option value="teacher" data-id-hint="{{ lang == 'zh' ? '请输入工号' : 'Enter your staff ID' }}" {{ loginRole == 'teacher' ? 'selected' : '' }}>{{ lang == 'zh' ? '教师' : 'Approver' }}</option>
+          <option value="admin" data-id-hint="{{ lang == 'zh' ? '请输入管理员账号' : 'Enter your administrator ID' }}" {{ loginRole == 'admin' ? 'selected' : '' }}>{{ lang == 'zh' ? '管理员' : 'Administrator' }}</option>
+        </select>
+      </div>
+      <div>
+        <label for="uid-input" class="field-label">{{ lang == 'zh' ? '账号' : 'Account ID' }}</label>
+        <div class="login-input-with-icon">
+          <span class="login-input-icon" aria-hidden="true">{{ icon("user") }}</span>
+          <input id="uid-input" name="userId" type="text" required autocomplete="username" class="text-input" />
+        </div>
+      </div>
+      <div>
+        <label for="pwd-input" class="field-label">{{ ui.passwordLabel }}</label>
+        <div class="login-input-with-icon">
+          <span class="login-input-icon" aria-hidden="true">{{ icon("lock") }}</span>
+          <input id="pwd-input" name="password" type="password" required autocomplete="current-password" class="text-input" placeholder="{{ lang == 'zh' ? '请输入密码' : 'Enter your password' }}" />
+        </div>
+      </div>
+      <button type="submit" class="btn-solid login-submit">{{ ui.signInBtn }}</button>
+    </form>
+
+  </div>
+</section>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+  const loginRole = document.getElementById("login-role");
+  const loginId = document.getElementById("uid-input");
+  function updateLoginHint() {
+    loginId.placeholder = loginRole.selectedOptions[0].dataset.idHint;
+  }
+  loginRole.addEventListener("change", updateLoginHint);
+  updateLoginHint();
+
+  const rolePicker = document.createElement("details");
+  rolePicker.className = "login-role-picker";
+  const roleTrigger = document.createElement("summary");
+  roleTrigger.className = "text-input";
+  roleTrigger.id = "login-role-trigger";
+  roleTrigger.setAttribute("aria-labelledby", "login-role-label login-role-trigger");
+  const roleOptions = document.createElement("div");
+  roleOptions.className = "login-role-options";
+  roleOptions.setAttribute("role", "group");
+  roleOptions.setAttribute("aria-labelledby", "login-role-label");
+
+  const roleButtons = Array.from(loginRole.options, (option) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = option.text;
+    button.addEventListener("click", () => {
+      loginRole.value = option.value;
+      loginRole.dispatchEvent(new Event("change"));
+      rolePicker.open = false;
+      roleTrigger.focus();
+    });
+    roleOptions.append(button);
+    return button;
+  });
+
+  function syncRolePicker() {
+    roleTrigger.textContent = loginRole.selectedOptions[0].text;
+    roleButtons.forEach((button, index) => {
+      button.setAttribute("aria-pressed", index === loginRole.selectedIndex ? "true" : "false");
+    });
+  }
+  rolePicker.append(roleTrigger, roleOptions);
+  loginRole.after(rolePicker);
+  loginRole.classList.add("has-role-picker");
+  loginRole.addEventListener("change", syncRolePicker);
+  syncRolePicker();
+  rolePicker.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && rolePicker.open) {
+      event.preventDefault();
+      rolePicker.open = false;
+      roleTrigger.focus();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!rolePicker.contains(event.target)) rolePicker.open = false;
+  });
+</script>
+{% endblock %}

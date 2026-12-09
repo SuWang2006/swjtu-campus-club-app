@@ -1,0 +1,94 @@
+{% extends "base.peb" %}
+
+{% block main %}
+<h1 class="sr-only">{{ ui.navReview }}</h1>
+<nav class="toolbar-row listing-toolbar" aria-label="{{ lang == 'zh' ? '审核状态筛选' : 'Review status filters' }}">
+  <div class="segmented-pills">
+    <a href="/review" class="seg-pill {{ not showReviewed ? 'active' : '' }}" {% if not showReviewed %}aria-current="page"{% endif %}>{{ lang == 'zh' ? '待审核活动' : 'Pending activities' }}</a>
+    <a href="/review?status=reviewed" class="seg-pill {{ showReviewed ? 'active' : '' }}" {% if showReviewed %}aria-current="page"{% endif %}>{{ lang == 'zh' ? '已审核活动' : 'Reviewed activities' }}</a>
+  </div>
+</nav>
+
+{% if not showReviewed %}
+<div class="review-split">
+  <div>
+    {% if reviewQueue is empty %}
+    <div class="panel-card" style="color:var(--ink-secondary)">{{ lang == 'zh' ? '暂无待审核活动' : 'No activities awaiting review' }}</div>
+    {% else %}
+      {% for q in reviewQueue %}
+      <a href="/review?selected={{ q.id }}" class="panel-card review-queue-item" {{ activeReview is defined and activeReview.id == q.id ? 'aria-current=true' : '' }}>
+        <div style="font-weight:650;font-size:14.5px">{{ q.title }}</div>
+        <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:3px">{{ q.clubName }} · {{ q.dateLabel }}</div>
+      </a>
+      {% endfor %}
+    {% endif %}
+  </div>
+
+  <div>
+    {% if activeReview is defined %}
+    <article class="panel-card">
+      <div style="display:grid;grid-template-columns:120px 1fr;gap:18px;align-items:center;margin-bottom:16px">
+        <img src="{{ activeReview.coverPath }}" alt="{{ activeReview.title }}" style="width:120px;height:120px;border-radius:10px;object-fit:cover" />
+        <div>
+          <h2 style="margin:0 0 6px;font-size:20px;font-weight:650">{{ activeReview.title }}</h2>
+          <div style="font-size:13px;color:var(--ink-secondary)">{{ activeReview.clubName }}</div>
+          <div style="font-size:13px;color:var(--ink-secondary);margin-top:2px">
+            {{ activeReview.dateLabel }} {{ activeReview.startHhMm }}–{{ activeReview.endHhMm }} · {{ activeReview.location }} · {{ activeReview.capacity }}
+            <br />{{ lang == 'zh' ? '报名截止' : 'Registration deadline' }} {{ activeReview.deadlineFormatted }}
+          </div>
+          <div style="font-size:12.5px;color:var(--ink-tertiary);margin-top:2px">{{ activeReview.reqText }}</div>
+        </div>
+      </div>
+
+      <p style="margin:0 0 18px;color:var(--ink-secondary)">{{ activeReview.intro }}</p>
+
+      <div style="display:grid;gap:10px">
+        <form method="post" action="/review/{{ activeReview.id }}/approve">
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+          <button type="submit" class="btn-solid" style="background:var(--green-ink);color:#fff">
+            {{ icon("check") }} <span>{{ ui.approveBtn }}</span>
+          </button>
+        </form>
+
+        <form method="post" action="/review/{{ activeReview.id }}/return" class="review-return-form">
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+          <label for="ret-reason" class="field-label">{{ lang == 'zh' ? '退回修改意见' : 'Revision feedback' }}</label>
+          <textarea id="ret-reason" name="reason" rows="3" required minlength="10" maxlength="600" class="text-input" placeholder="{{ lang == 'zh' ? '请说明需要修改的内容（至少 10 个字）' : 'Describe what needs to change (at least 10 characters)' }}"></textarea>
+          <button type="submit" class="btn-outline" style="color:var(--red-ink);flex-shrink:0">{{ ui.returnBtn }}</button>
+        </form>
+      </div>
+    </article>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+  {% if reviewedActivities is empty %}
+  <p>{{ lang == 'zh' ? '暂无已审核活动' : 'No reviewed activities' }}</p>
+  {% endif %}
+  {% for activity in reviewedActivities %}
+  <article class="panel-card">
+    <div>
+      {% if activity.state == 'RETURNED' %}
+        {{ activity.title }} <span class="micro-tag neutral">{{ lang == 'zh' ? '已退回' : 'Returned' }}</span>
+      {% elseif activity.state == 'CANCELLED' %}
+        <a href="/activities/{{ activity.id }}">{{ activity.title }}</a> <span class="micro-tag neutral">{{ ui.cancelledBadge }}</span>
+      {% else %}
+        <a href="/activities/{{ activity.id }}">{{ activity.title }}</a> <span class="micro-tag going">{{ lang == 'zh' ? '已通过' : 'Approved' }}</span>
+      {% endif %}
+    </div>
+    {% if activity.canTakeDown %}
+    <details>
+    <summary>{{ lang == 'zh' ? '紧急下架' : 'Emergency takedown' }}</summary>
+    <form method="post" action="/review/{{ activity.id }}/takedown">
+      <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+      <label>{{ lang == 'zh' ? '下架原因' : 'Takedown reason' }}
+        <input class="text-input" name="reason" minlength="2" maxlength="600" required />
+      </label>
+      <button class="btn-outline">{{ lang == 'zh' ? '紧急下架' : 'Emergency takedown' }}</button>
+    </form>
+    </details>
+    {% endif %}
+  </article>
+  {% endfor %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,114 @@
+{% extends "base.peb" %}
+{% block main %}
+<div class="club-detail-sheet">
+<a href="/clubs" data-club-detail-back>{{ ui.navClubs }}</a>
+<section class="club-profile">
+  <header class="club-profile-header">
+    {% set avatar = profile.avatar %}
+    {% include "partials/club_avatar.peb" %}
+    <div>
+      <div class="club-profile-title-row">
+        <h1 class="section-heading">{{ profile.name }}</h1>
+        <form method="post" action="/clubs/{{ club.id }}/membership">
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+          {% if following %}
+          <button class="btn-outline club-following-button" name="action" value="unfollow"
+                  aria-label="{{ lang == 'zh' ? '已关注，点击取消关注' : 'Following, click to unfollow' }}">
+            <span class="club-following-label">{{ lang == 'zh' ? '已关注' : 'Following' }}</span>
+            <span class="club-unfollow-label">{{ lang == 'zh' ? '取消关注' : 'Unfollow' }}</span>
+          </button>
+          {% else %}
+          <button class="btn-outline" name="action" value="follow">{{ lang == 'zh' ? '关注' : 'Follow' }}</button>
+          {% endif %}
+        </form>
+      </div>
+      <div class="club-card-meta">
+        <span>{{ profile.advisorUnit }}</span>
+        <span class="club-recruitment {{ profile.recruiting ? 'is-recruiting' : '' }}">
+          {% if profile.recruiting %}{{ lang == 'zh' ? '招新中' : 'Recruiting' }}{% else %}{{ lang == 'zh' ? '暂未招新' : 'Not recruiting' }}{% endif %}
+        </span>
+      </div>
+      <span class="micro-tag club-rank club-rank-{{ profile.rankStyle }}">{{ profile.rankTag }}</span>
+    </div>
+  </header>
+  <p class="club-profile-description">{{ profile.desc }}</p>
+</section>
+
+{% if auth.canRegisterForActivities and (club.recruiting or applicationSubmitted) and not member %}
+<section class="club-detail-section">
+  <h2 id="club-application-title">{{ lang == 'zh' ? '申请加入 — 填写个人简介' : 'Apply to join — Write a short bio' }}</h2>
+  {% if applicationSubmitted %}
+  <button type="button" class="btn-outline club-application-submitted" disabled>{{ lang == 'zh' ? '已提交' : 'Submitted' }}</button>
+  {% else %}
+  <form class="club-application-form" method="post" action="/clubs/{{ club.id }}/membership">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <textarea id="pitch" name="pitch" class="text-input" rows="3" maxlength="600" aria-labelledby="club-application-title" required></textarea>
+    <button class="btn-outline" name="action" value="apply">{{ lang == 'zh' ? '提交申请' : 'Submit application' }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if canManageClub %}
+<section class="club-detail-section">
+  <h2>{{ lang == 'zh' ? '待审核申请' : 'Pending applications' }}</h2>
+  {% for application in applications %}
+  <form method="post" action="/clubs/{{ club.id }}/membership">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <input type="hidden" name="studentId" value="{{ application.studentId }}" />
+    <strong>{{ application.studentId }}</strong>
+    <p>{{ application.pitch }}</p>
+    <button class="btn-outline" name="action" value="approve">{{ lang == 'zh' ? '通过' : 'Approve' }}</button>
+    <button class="btn-outline" name="action" value="reject">{{ lang == 'zh' ? '拒绝' : 'Reject' }}</button>
+  </form>
+  {% else %}
+    <p>{{ lang == 'zh' ? '暂无待审核申请' : 'No pending applications' }}</p>
+  {% endfor %}
+</section>
+
+<section class="club-detail-section">
+  <h2>{{ lang == 'zh' ? '社团资料' : 'Club profile' }}</h2>
+  <form method="post" action="/clubs/{{ club.id }}/membership">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <label for="description-zh">中文简介</label>
+    <textarea id="description-zh" name="descriptionZh" class="text-input" maxlength="600">{{ descriptionZh }}</textarea>
+    <label for="description-en">English description</label>
+    <textarea id="description-en" name="descriptionEn" class="text-input" maxlength="600">{{ descriptionEn }}</textarea>
+    <label for="emblem">{{ lang == 'zh' ? '本地图片路径' : 'Local image path' }}</label>
+    <input id="emblem" name="emblemPath" class="text-input" maxlength="240" value="{{ profile.avatar.emblemPath }}" placeholder="/assets/icons/..." />
+    <button class="btn-outline" name="action" value="profile">{{ lang == 'zh' ? '保存' : 'Save' }}</button>
+  </form>
+</section>
+
+<section class="club-detail-section">
+  <h2>{{ lang == 'zh' ? '角色交接' : 'Role handover' }}</h2>
+  <form method="post" action="/clubs/{{ club.id }}/membership">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <label for="handover-from">{{ lang == 'zh' ? '现任负责人' : 'Current officer' }}</label>
+    <select id="handover-from" class="text-input" name="from" required>
+      {% for id in officers %}
+        {% if auth.isAdmin or currentUser.userId == id %}<option value="{{ id }}">{{ id }}</option>{% endif %}
+      {% endfor %}
+    </select>
+    <input type="hidden" name="role" value="OFFICER" />
+    <label for="handover-to">{{ lang == 'zh' ? '接任负责人账号' : 'New officer account' }}</label>
+    <input id="handover-to" class="text-input" name="studentId" maxlength="40" required />
+    <button class="btn-outline" name="action" value="handover">{{ lang == 'zh' ? '交接负责人' : 'Transfer officer role' }}</button>
+  </form>
+  {% if teachers is not empty %}
+  <form method="post" action="/clubs/{{ club.id }}/membership">
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+    <input type="hidden" name="role" value="TEACHER" />
+    <label for="teacher-from">{{ lang == 'zh' ? '现任指导老师' : 'Current assigned teacher' }}</label>
+    <select id="teacher-from" class="text-input" name="from" required>
+      {% for id in teachers %}<option value="{{ id }}">{{ id }}</option>{% endfor %}
+    </select>
+    <label for="teacher-to">{{ lang == 'zh' ? '接任老师账号' : 'New teacher account' }}</label>
+    <input id="teacher-to" class="text-input" name="studentId" maxlength="40" required />
+    <button class="btn-outline" name="action" value="handover">{{ lang == 'zh' ? '交接指导老师' : 'Transfer teacher role' }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}
