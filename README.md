@@ -1,89 +1,89 @@
-# 西南交通大学 · 校园社团活动平台
+# SWJTU Campus Club Activities
 
-用来发布社团公告、组织活动和管理报名。社团负责人提交活动，教师审核通过后，学生就能在活动页找到并报名。网页可以切换 EN / CN。
+`swjtu.club` is a bilingual (Chinese / English) website where campus clubs post announcements, organize events, and manage sign-ups. Club officers submit activities for review; once a teacher approves an activity, students can find it on the activities page and register for it. The site is built with Kotlin, Ktor 3, Exposed, and H2, and it can also be installed on a phone as a Progressive Web App.
 
-## 怎么打开
+## Run the website locally
 
-先装好 JDK 21，再在项目目录运行下面的命令。
+Install JDK 21, then run this command from the project folder.
 
 ```sh
 ./start-local.sh
 ```
 
-打开 [http://localhost:8080](http://localhost:8080)。第一次启动会下载依赖并打包。终端关闭后，网站会继续运行。
+Open [http://localhost:8080](http://localhost:8080). The first run downloads dependencies and builds the app, so it takes a few minutes; later starts are much faster. The website keeps running after you close the terminal.
 
-关网站时回到项目目录运行下面的命令。
+To stop the website, run this command from the project folder.
 
 ```sh
 ./stop-local.sh
 ```
 
-如果 8080 正在使用，可以运行 `./start-local.sh 8090`，再打开 [http://localhost:8090](http://localhost:8090)。启动日志在 `run-logs/server.log`。开发时也可以用 `./run` 在终端前台运行，按 Ctrl+C 停止。
+If port 8080 is already in use, run `./start-local.sh 8090` and open [http://localhost:8090](http://localhost:8090). The startup log is written to `run-logs/server.log`. For development, you can run `./run` in the terminal and press Ctrl+C to stop.
 
-## 怎么登录
+## Demo accounts
 
-在登录页选对应角色。下面四个账号的演示密码都是 `swjtu123`。
+Choose the role you need on the sign-in page. All four demo accounts use the password `swjtu123`.
 
-| 角色 | 显示名称 | 账号 |
+| Role | Name | Account ID |
 | --- | --- | --- |
-| 学生 | 倪开渊 | `2024116952` |
-| 教师 | 高熙溯 | `T-00891` |
-| 社团负责人 | ACM 协会 | `ACM-001` |
-| 管理员 | 管理员 | `A-DEMO` |
+| Student | Ni Kaiyuan | `2024116952` |
+| Teacher | Gao Xisu | `T-00891` |
+| Club officer | ACM Association | `ACM-001` |
+| Administrator | Administrator | `A-DEMO` |
 
-## 每个角色能做什么
+## Roles and permissions
 
-- **学生**可以浏览活动和地图、报名或候补、取消报名、查看电子票和导出日历。也可以关注社团，或者向正在招新的社团提交申请。
-- **教师**在审核页查看待审核和已审核活动，可以通过或退回修改。新的审核请求会出现在通知里。打开社团详情可以关注或取消关注。
-- **社团负责人**只在活动页看到本协会的公开活动。在「活动管理」里可以发布活动、修改资料并送审。发布公告时，协会由账号决定。已发布活动提交修改后会重新审核，已有报名会保留。
-- **管理员**在活动页查看公开活动，可以打开管理总览查看社团、审核数量和审计记录。在社团详情可以关注或取消关注。
+- **Students** can browse activities and the campus map, register for an activity or join its waitlist, cancel a registration, view their electronic passes, and export events to a calendar. They can also follow clubs and apply to clubs that are recruiting.
+- **Teachers** can see activities waiting for review and activities already reviewed, then approve a submission or return it with feedback. New review requests also appear in Notifications. Teachers can follow and unfollow clubs as well.
+- **Club officers** see their own club's public activities on the activities page. In Activity Management they can create activities, edit them, and submit them for review. Announcements are posted under the club linked to the account. Editing a published activity sends it back for review and keeps the existing registrations.
+- **Administrators** can browse public activities. The Admin Overview shows club and activity counts plus recent audit records. On a club's detail page an administrator can follow or unfollow the club.
 
-点通知右侧的箭头会把这一条标为已读，并打开对应页面。活动详情、社团详情和负责人管理卡片在桌面端以浮窗打开。
+Click the arrow on a notification to mark it as read and open the related page. On desktop, activity details, club details, and activity management open in dialogs.
 
-## 数据存在哪里
+## Data storage
 
-网站从 `data/campus_club.mv.db` 读取当前数据。启动时会把活动和报名导出为 CSV，放到 `data/csv_snapshots/`。重启会继续使用已有的活动、公告和报名。
+The website reads its current data from `data/campus_club.mv.db`. At startup it exports activity and registration CSV files to `data/csv_snapshots/`. Activities, announcements, and registrations are kept when you restart the site.
 
-EN / CN 切换使用预先写好的界面文案。活动审核通过后直接发布已保存的内容。公告翻译默认关闭，可以通过 `LIBRETRANSLATE_URL` 接入自行运行的 LibreTranslate 服务。
+The EN / CN switch uses built-in interface translations. Approved activities are published with the text that was saved. Announcement translation is off by default; to enable it, set `LIBRETRANSLATE_URL` to your LibreTranslate server.
 
-## 怎么跑测试
+## Tests
 
 ```sh
 ./kotlin test
 ```
 
-测试会检查登录权限、教师审核、活动发布、社团公告、通知已读、报名和候补等流程。并发测试会模拟 200 人同时抢 50 个名额。GitHub Actions 也会运行同一条命令。
+The tests cover sign-in and permissions, teacher review, activity publishing, club announcements, notification read status, registration, and waitlists. One test simulates 200 students registering for 50 places at the same time. GitHub Actions runs the same command.
 
-## 目录
+## Project folders
 
-| 目录 | 内容 |
+| Folder | Contents |
 | --- | --- |
-| [domain](domain/) | 活动状态、报名和候补规则、业务接口 |
-| [database](database/) | H2 数据库、演示数据和 CSV 导出 |
-| [server](server/) | Kotlin 服务端、Pebble 页面和静态资源 |
-| [docs](docs/) | 项目 Backlog、架构与分工文档、演示材料 |
+| [domain](domain/) | Activity states, registration and waitlist rules, and repository interfaces |
+| [database](database/) | H2 database, demo data, and CSV exports |
+| [server](server/) | Kotlin server, Pebble templates, and static assets |
+| [docs](docs/) | Project backlog, architecture, team plan, and demos |
 
-## 打包和部署
+## Build and deploy
 
 ```sh
 ./kotlin package -m server -f executable-jar
 java --enable-native-access=ALL-UNNAMED -jar build/tasks/_server_executableJarJvm/server-jvm-executable.jar
 ```
 
-仓库里有 [Dockerfile](Dockerfile) 和 [Render 配置](render.yaml)。Docker 构建时会先生成 JAR，运行时直接启动这个 JAR。
+The [Dockerfile](Dockerfile) builds the JAR and starts it with Java. The repository also includes a [Render configuration file](render.yaml).
 
-| 环境变量 | 用途 |
+| Environment variable | What it does |
 | --- | --- |
-| `PORT` | 网站端口，默认 `8080` |
-| `DEV_MODE` | 默认开启演示模式。设为 `false` 后关闭演示管理员登录、切换账号和重置数据接口 |
-| `PUBLIC_BASE_URL` | 设置二维码使用的网站地址 |
-| `SESSION_SECRET` | 设置会话签名密钥，填写 64 位十六进制字符 |
-| `LIBRETRANSLATE_URL` | 可选的公告翻译服务地址 |
+| `PORT` | Website port. Defaults to `8080`. |
+| `DEV_MODE` | Demo mode is on by default. Set it to `false` to disable the demo administrator account and the demo account switch and data reset endpoints. |
+| `PUBLIC_BASE_URL` | Website address used in poster QR codes. |
+| `SESSION_SECRET` | Session signing key. Use 64 hexadecimal characters. |
+| `LIBRETRANSLATE_URL` | Optional translation server for club announcements. |
 
-## 项目资料
+## Project materials
 
-- [产品 Backlog](docs/Project-Backlog-Campus-Club-App-v2.xlsx)
-- [架构与设计记录](docs/wiki/Architecture-and-ADRs.md)
-- [小组分工](docs/wiki/Team-4-Member-Slices.md)
-- [图片和字体来源](CREDITS.md)
-- 早期版本的[桌面演示](docs/swjtu-club-demo.mp4)、[手机演示](docs/swjtu-club-mobile.mp4)和[双屏演示](docs/swjtu-club-dual-demo.mp4)
+- [Product backlog](docs/Project-Backlog-Campus-Club-App-v2.xlsx)
+- [Architecture and design decisions](docs/wiki/Architecture-and-ADRs.md)
+- [Team plan](docs/wiki/Team-4-Member-Slices.md)
+- [Image and font credits](CREDITS.md)
+- Earlier [desktop demo](docs/swjtu-club-demo.mp4), [mobile demo](docs/swjtu-club-mobile.mp4), and [side-by-side demo](docs/swjtu-club-dual-demo.mp4)
