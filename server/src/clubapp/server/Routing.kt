@@ -972,6 +972,14 @@ fun Application.configureRoutes(ctx: AppContext) {
             respondMutationRedirect(call, ctx.activityService.cancelActivity(auth, id, reason), "/manage?selected=${id.encodeURLParameter()}")
         }
 
+        post("/manage/activities/{id}/remove") {
+            val auth = call.requireSignedIn(ctx) ?: return@post
+            if (!call.verifyCsrf(call.receiveParameters())) return@post call.respond(HttpStatusCode.Forbidden)
+            val outcome = ctx.activityService.cancelActivity(auth, call.parameters["id"].orEmpty(),
+                "社团负责人已删除此活动。", organizerRemoval = true)
+            respondMutationRedirect(call, outcome, "/manage")
+        }
+
         post("/manage/activities/{id}/theme") {
             val auth = call.requireSignedIn(ctx) ?: return@post
             val params = call.receiveParameters()

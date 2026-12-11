@@ -497,7 +497,7 @@ class ApplicationAndConcurrencyTest : FreeSpec({
             adminActivities.select("[data-activity-link][href=/activities/act-pending-math]").shouldHaveSize(0)
             adminActivities.select("[data-activity-link][href=/activities/act-acm-contest]").shouldHaveSize(0)
             adminActivities.select("[data-activity-link][href=/activities/act-guitar-night]").shouldHaveSize(1)
-            adminActivities.select(".nav-links a[href=/review] .nav-badge").single().text() shouldBe "3"
+            adminActivities.select(".nav-links a[href=/review] .nav-badge").shouldHaveSize(0)
             adminClient.get("/notifications").bodyAsText() shouldContain "暂无通知"
 
             val clubPath = "/clubs/club-acm/membership"

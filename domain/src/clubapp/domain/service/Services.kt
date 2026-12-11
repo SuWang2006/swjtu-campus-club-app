@@ -679,7 +679,8 @@ class ActivityService(
         }
     }
 
-    suspend fun cancelActivity(actor: UserRoleContext, activityId: String, reason: String, emergency: Boolean = false, remove: Boolean = false): MutationOutcome {
+    suspend fun cancelActivity(actor: UserRoleContext, activityId: String, reason: String, emergency: Boolean = false, remove: Boolean = false, organizerRemoval: Boolean = false): MutationOutcome {
+        val removing = remove || organizerRemoval
         val clean = reason.trim()
         if (clean.length !in 2..600) return MutationOutcome.ValidationFailed("Reason required", "请填写取消原因")
         val mutex = locks.mutexFor(activityId)
@@ -689,13 +690,13 @@ class ActivityService(
                 val act = activityRepo.findById(activityId) ?: return@inTransaction MutationOutcome.NotFound
                 val permitted = if (emergency || remove) actor.canReviewClub(act.clubId) else actor.canManageClub(act.clubId)
                 if (!permitted) return@inTransaction MutationOutcome.Forbidden
-                if (act.storedState != StoredActivityState.PUBLISHED) {
+                if (act.storedState == StoredActivityState.REMOVED || (!organizerRemoval && act.storedState != StoredActivityState.PUBLISHED)) {
                     return@inTransaction MutationOutcome.ValidationFailed("Activity is not published", "活动未发布")
                 }
-                if (!remove && now >= (if (emergency) act.endTime else act.startTime)) {
+                if (!removing && now >= (if (emergency) act.endTime else act.startTime)) {
                     return@inTransaction MutationOutcome.ValidationFailed("Activity already started", "活动已开始，无法取消")
                 }
-                val state = if (remove) StoredActivityState.REMOVED else StoredActivityState.CANCELLED
+                val state = if (removing) StoredActivityState.REMOVED else StoredActivityState.CANCELLED
                 activityRepo.update(act.copy(storedState = state, cancelReason = clean))
                 val affected = if (now >= act.endTime) emptyList() else regRepo.findByActivity(activityId).filter {
                     it.status == RegistrationStatus.REGISTERED || it.status == RegistrationStatus.WAITLISTED
@@ -709,7 +710,11 @@ class ActivityService(
                             type = "CANCELLED",
                             titleEn = "Cancelled · ${act.titleEn}",
                             titleZh = "活动取消 · ${act.titleZh}",
-                            bodyEn = if (remove) "The reviewer removed this activity." else clean,
+                            bodyEn = when {
+                                organizerRemoval -> "The club officer removed this activity."
+                                remove -> "The reviewer removed this activity."
+                                else -> clean
+                            },
                             bodyZh = clean,
                             activityId = act.id,
                             unread = true,
@@ -722,7 +727,7 @@ class ActivityService(
                         id = UUID.randomUUID().toString(),
                         actorId = actor.user.userId,
                         action = when {
-                            remove -> "REMOVE_ACTIVITY"
+                            removing -> "REMOVE_ACTIVITY"
                             emergency -> "EMERGENCY_TAKEDOWN"
                             else -> "CANCEL_ACTIVITY"
                         },

@@ -13,7 +13,7 @@
   <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/icons/swjtu-favicon.svg" />
   <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png" />
   <title>{{ lang == 'zh' ? '西南交通大学 · 校园社团活动平台' : 'Southwest Jiaotong University · Campus Club Activities' }}</title>
-  <link rel="stylesheet" href="/css/app.css?v=88" />
+  <link rel="stylesheet" href="/css/app.css?v=89" />
   {% block headExtra %}{% endblock %}
 </head>
 <body class="{% block bodyClass %}{% endblock %}">
@@ -47,7 +47,6 @@
           {% if auth.isTeacher or auth.isAdmin %}
           <a href="/review" class="nav-item {{ activeNav == 'review' ? 'active' : '' }}">
             {{ icon("inbox") }} <span>{{ ui.navReview }}</span>
-            {% if pendingReviews > 0 %}<span class="nav-badge alert">{{ pendingReviews }}</span>{% endif %}
           </a>
           {% endif %}
           {% if auth.isAdmin %}
@@ -125,7 +124,7 @@
     {% if auth.canRegisterForActivities %}
     <a href="/passes" class="mob-tab {{ activeNav == 'passes' ? 'active' : '' }}">
       {{ icon("ticket") }}
-      <span>{{ ui.navPasses }}{% if myPassCount > 0 %} · {{ myPassCount }}{% endif %}</span>
+      <span>{{ ui.navPasses }}</span>
     </a>
     {% endif %}
     {% if auth.isOfficer or auth.isAdmin %}
@@ -137,7 +136,7 @@
     {% if auth.isTeacher or auth.isAdmin %}
     <a href="/review" class="mob-tab {{ activeNav == 'review' ? 'active' : '' }}">
       {{ icon("inbox") }}
-      <span>{{ ui.navReview }}{% if pendingReviews > 0 %} · {{ pendingReviews }}{% endif %}</span>
+      <span>{{ ui.navReview }}</span>
     </a>
     {% endif %}
   </nav>

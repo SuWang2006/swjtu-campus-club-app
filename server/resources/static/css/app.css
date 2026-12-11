@@ -1143,7 +1143,10 @@ html:has(.activity-dialog[open], .management-dialog[open]) { overflow: hidden; }
 .management-edit-section { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e4edf6; }
 .management-edit-section h3 { margin: 0 0 14px; font-size: 15px; }
 .management-edit-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
-.management-edit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 2px; }
+.management-edit-actions { margin-top: 2px; }
+.management-remove-form { margin-top: 12px; }
+.management-edit-actions > button, .management-remove-form > button { width: 100%; }
+.management-remove-form .management-remove-button { background: #b91c1c; color: #fff; }
 .management-edit-actions .btn-solid { background: #eaf3fd; color: #235a8e; }
 .management-review-advice { padding: 10px 12px; border-radius: 8px; background: #edf5ff; color: #345d87; font-size: 13px; }
 .management-review-advice p { margin: 4px 0 0; overflow-wrap: anywhere; }

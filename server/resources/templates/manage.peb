@@ -116,6 +116,11 @@
         </form>
       </section>
 
+      <form class="management-remove-form" method="post" action="/manage/activities/{{ a.id }}/remove" data-confirm="{{ lang == 'zh' ? '确定删除这项活动？' : 'Delete this activity?' }}">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
+        <button type="submit" class="btn-solid management-remove-button">{{ lang == 'zh' ? '删除活动' : 'Delete activity' }}</button>
+      </form>
+
       {% if selectedRosterId is defined and selectedRosterId == a.id %}
       <form method="post" action="/manage/activities/{{ a.id }}/attendance">
         <input type="hidden" name="_csrf" value="{{ csrfToken }}" />
